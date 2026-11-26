@@ -9,12 +9,16 @@ Con `--features wasmi-runtime`:
 | Crate | Tests | Resultado |
 |---|---:|---|
 | `cls-core` | 76 | PASS |
-| `clx` | 11 (9 unit + 2 LSP) | PASS |
+| `clx` | 12 (10 unit + 2 LSP) | PASS |
 | `cls-runtime` | 30 | PASS |
 | `cls-internals` | 21 | PASS |
 | `clxb` | 5 | PASS |
 | `cls-jit` | 17 | PASS |
-| **Total** | **160** | **0 FAIL** |
+| **Total** | **161** | **0 FAIL** |
+
+> El total era 160 antes de F1; el test nuevo de `clx setup` suma 1. Los crates
+> AOT agregan 56 tests propios (`cls-toolchain` 37, `cls-backend-api` 2,
+> `cls-backend-wasm-portable` 7, `cls-backend-aot-stack` 11 + 1 inkwell).
 
 Comandos:
 
@@ -262,7 +266,7 @@ Precedencia: CLI > env > `cls.json` > default.
 
 ## 6. Criterios de aceptación globales
 
-1. **No regresión WASM:** 160 tests con `wasmi-runtime`; 92/92 + 24/1 suite JIT.
+1. **No regresión WASM:** 161 tests con `wasmi-runtime`; 92/92 + 24/1 suite JIT.
 2. **Portable limpio:** `cargo tree -p clx --no-default-features` sin `inkwell`/`llvm-sys`; wasm32 sin wasmtime.
 3. **Paridad AOT:** 100% corpus no-network; mismo stdout/exit/errores/spans/frames.
 4. **Performance:** arranque p50 ≤20 ms; runtime ±5% vs wasmtime; build dentro de presupuesto.

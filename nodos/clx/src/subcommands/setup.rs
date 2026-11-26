@@ -36,7 +36,8 @@ Opciones:
 
 pub fn execute(args: &[String]) -> i32 {
     if args.first().map(|s| s.as_str()) == Some("aot") {
-        return run_aot_status();
+        let json = args.iter().any(|a| a == "--json");
+        return run_aot_status(json);
     }
 
     let mut version = RECOMMENDED_LLVM_VERSION.to_string();
@@ -121,16 +122,28 @@ pub fn execute(args: &[String]) -> i32 {
     }
 
     if do_install {
-        return run_install(&version, dest, dry_run, yes, json, require_sdk);
+        // `--prefix` también sirve como destino de instalación cuando no se
+        // especificó `--dest` (es el prefijo donde quedará el SDK).
+        let install_dest = dest.or_else(|| prefix.clone());
+        return run_install(&version, install_dest, dry_run, yes, json, require_sdk);
     }
 
     print_report(current.as_ref(), &version);
     exit_for(&current, require_sdk)
 }
 
-fn run_aot_status() -> i32 {
+fn run_aot_status(json: bool) -> i32 {
     let backend = AotStackCompile::for_host();
     let status = backend.status();
+
+    if json {
+        println!(
+            "{}",
+            serde_json::to_string_pretty(&aot_status_json(&status)).unwrap_or_default()
+        );
+        return if status.inkwell_ready { 0 } else { 1 };
+    }
+
     println!("CLS setup — AOT");
     println!(
         "  prefijo LLVM: {}",
@@ -165,6 +178,19 @@ fn run_aot_status() -> i32 {
     }
 }
 
+fn aot_status_json(status: &cls_backend_aot_stack::AotStatus) -> serde_json::Value {
+    serde_json::json!({
+        "backend": "aot-stack",
+        "stage": "F1",
+        "prefix": status.prefix,
+        "version": status.version,
+        "toolchain_ready": status.toolchain_ready,
+        "sdk_ready": status.sdk_ready,
+        "inkwell_ready": status.inkwell_ready,
+        "missing": status.missing,
+    })
+}
+
 fn run_install(
     version: &str,
     dest: Option<PathBuf>,
@@ -192,10 +218,19 @@ fn run_install(
     };
 
     if json {
-        println!(
-            "{}",
-            serde_json::to_string_pretty(&plan).unwrap_or_default()
-        );
+        // En modo JSON nunca se imprime texto humano en stdout: un solo
+        // documento válido (plan si dry-run, instalación si se instala).
+        if dry_run {
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&plan).unwrap_or_default()
+            );
+            return 0;
+        }
+        if !yes {
+            eprintln!("Error: --json --install requiere --yes (no hay prompt interactivo en JSON)");
+            return 2;
+        }
     } else {
         println!("Plan de instalación de LLVM {}", plan.version);
         println!("  asset:  {}", plan.asset);
@@ -248,6 +283,21 @@ fn run_install(
             eprintln!("Falló la instalación de LLVM: {}", e);
             1
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn aot_status_json_has_stable_shape() {
+        let status = cls_backend_aot_stack::AotStatus::default();
+        let json = aot_status_json(&status);
+        assert_eq!(json["backend"], "aot-stack");
+        assert_eq!(json["stage"], "F1");
+        assert!(json.get("toolchain_ready").is_some());
+        assert!(json.get("missing").is_some());
     }
 }
 

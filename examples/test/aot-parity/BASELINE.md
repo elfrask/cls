@@ -8,15 +8,15 @@ Medición real en esta máquina. Generado el **2026-11-26**.
 |---|---|
 | Repo | `C:\Users\Frask\Documents\cls` |
 | Rama | `AOT-3` |
-| Commit | `30c5e21` (docs(aot): plan de migracion LLVM y API de backends) |
+| Commit | `de1849b` (feat(aot): F0/F1 con setup LLVM, API de backends e inkwell dinamico) |
 | OS | Windows (PowerShell 5.1, Desktop) |
 | Binario | `target-parity\debug\clx.exe` (41.131.008 bytes) |
 | Build | `$env:CARGO_TARGET_DIR='target-parity'; cargo build --bin clx` |
 | Resultado build | OK, `Finished dev profile ... in 19m 35s` |
 
-Nota: el working tree tenía cambios de otros agentes en `Cargo.toml`,
-`Cargo.lock` y crates `cls-backend-*`; no se tocaron desde este arnés. El build y
-las mediciones corresponden al estado de esta máquina en esa fecha.
+Nota: la primera medición se hizo sobre `30c5e21`; los resultados fueron
+revalidados por el QA final sobre `de1849b` (161 tests base PASS, 116/0/1 en
+paridad, 6/3/4 en proyectos). El arnés no modifica el core ni el JIT.
 
 ## Comando de baseline
 

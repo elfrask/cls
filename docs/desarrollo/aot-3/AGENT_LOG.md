@@ -22,6 +22,7 @@ Este archivo conserva el contexto de los workstreams ejecutados en la rama
 | Wrapper portable | `ses_de6a35871ffeRYbkz6zF8a91Ob` | `WasmPortableCompile` sobre `WasmBackend` | 7 tests; compila un `main` mínimo a WASM; object-safe |
 | AOT skeleton/spike | `ses_de68155a1ffeXkXKAWbFEnyyWi` | `AotStackCompile`, `AotStatus`, spike LLVM IR → objeto con clang | 10 unit + 1 spike; objeto COFF de 686 B; inkwell queda detrás de feature |
 | Paridad wasm | `ses_de6a3586cffeXN1n4aoP5J1fYA` | Arnés `examples/test/aot-parity`, baseline contra `.expect` | 116 PASS / 0 FAIL / 1 SKIP; 6 proyectos PASS, 3 FAIL preexistentes por resolución de DLL, 4 SKIP |
+| QA final | `ses_de63bdd85ffe23QVnNH4fObzKR` | Tests base, toolchain, inkwell, paridad wasm, revisión de código | **GO**: 161 PASS base, 56 PASS crates AOT, 12 PASS inkwell, 116/0/1 paridad; sin regresión wasmtime |
 
 ## Estado actual
 
@@ -50,6 +51,27 @@ Este archivo conserva el contexto de los workstreams ejecutados en la rama
 - El test `inkwell_spike` crea un `Context`, un módulo `main`, lo verifica y
   imprime IR correctamente.
 - Pendiente: CIR, codegen LLVM real, wiring de `--backend` en `clx run/build`, runtime AOT.
+
+### Correcciones post-QA (P2)
+
+El QA final encontró cuatro detalles de usabilidad, ya corregidos:
+
+- `clx setup aot --json` ahora emite JSON.
+- `clx setup llvm --install --json` exige `--yes` y emite **un solo** JSON
+  válido (plan en dry-run, instalación si instala).
+- `--prefix` se usa como destino de instalación cuando no hay `--dest`.
+- `build.rs` refresca `LLVM-C.dll` si el SDK cambió (`rerun-if-changed`).
+
+Riesgos P2 que quedan documentados, no bloqueantes:
+
+- LLVM 23.1.6 no publica checksum oficial; el instalador calcula y registra el
+  SHA256 pero no puede compararlo.
+- La extracción delega en `tar`/`Expand-Archive`/`unzip`; no se inspeccionan
+  entradas maliciosas (path traversal/symlinks).
+- El fallback NSIS ejecuta el `.exe` descargado; sólo se usa si no hay archivo
+  SDK y el usuario lo confirma.
+- `WasmPortableCompile` todavía devuelve `exports` vacío y `backend_hash: 0`;
+  no está cableado a `clx`, así que no afecta el comportamiento actual.
 
 ## Hallazgos que no hay que perder
 

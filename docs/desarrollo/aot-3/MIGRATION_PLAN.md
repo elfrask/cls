@@ -49,7 +49,7 @@ Hechos relevantes:
 
 ### Baseline de tests
 
-Con `--features wasmi-runtime`: **160 tests PASS, 0 FAIL** (76 `cls-core` + 11 `clx` + 30 `cls-runtime` + 21 `cls-internals` + 5 `clxb` + 17 `cls-jit`).
+Con `--features wasmi-runtime`: **161 tests PASS, 0 FAIL** (76 `cls-core` + 12 `clx` + 30 `cls-runtime` + 21 `cls-internals` + 5 `clxb` + 17 `cls-jit`). Los 160 originales no incluían el test nuevo de `clx setup`.
 
 La suite JIT reportada como `30 PASS / 62 FAIL` es un artefacto de CRLF en los `.expect`; normalizando da **92/92** en `units/` y **24 PASS + 1 SKIP** en `availible/`. Ver [`TESTING_CI.md`](TESTING_CI.md).
 
@@ -248,7 +248,7 @@ pub trait BackendCompile: Send + Sync {
 - Arreglar CRLF de la suite JIT y fijar baseline reproducible.
 - CI mínimo con guard “portable sin LLVM”.
 
-**Gate:** el spike ejecuta nativo en los 3 SO; baseline 160 tests + 92/92 + 24/1.
+**Gate:** el spike ejecuta nativo en los 3 SO; baseline 161 tests + 92/92 + 24/1.
 
 ### F1 — API y seams (2–3 semanas)
 

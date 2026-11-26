@@ -79,6 +79,7 @@ fn copy_runtime_dll(prefix: &Path) {
         );
         return;
     }
+    println!("cargo:rerun-if-changed={}", dll.display());
 
     let Some(out_dir) = env::var_os("OUT_DIR").map(PathBuf::from) else {
         return;
@@ -92,9 +93,7 @@ fn copy_runtime_dll(prefix: &Path) {
             continue;
         }
         let dest = dir.join("LLVM-C.dll");
-        if dest.is_file() {
-            continue;
-        }
+        // Se copia siempre: si el SDK se actualiza, la DLL vieja no debe quedar.
         if let Err(e) = std::fs::copy(&dll, &dest) {
             println!(
                 "cargo:warning=AOT/inkwell: no se pudo copiar LLVM-C.dll a {}: {}",
