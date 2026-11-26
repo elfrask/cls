@@ -1,0 +1,103 @@
+{
+  "_comment": "Metadata especial para el arnes de paridad AOT. Claves = '<suite>/<archivo>.clsx'. Campos: expectedErrors (bool), description, args (array), regex (string), skip (string), skipOnStderrRegex (string), skipReason (string).",
+  "cases": {
+    "units/synerr.clsx": {
+      "expectedErrors": true,
+      "description": "error de sintaxis intencional"
+    },
+    "units/syn2.clsx": {
+      "expectedErrors": true,
+      "description": "error de sintaxis intencional"
+    },
+    "units/mod-synerr.clsx": {
+      "expectedErrors": true,
+      "description": "modulo con error de sintaxis (el mensaje debe apuntar al modulo)"
+    },
+    "units/match-empty.clsx": {
+      "expectedErrors": true,
+      "description": "match vacio (sin armas) -> error de compilacion"
+    },
+    "units/match-badvariant.clsx": {
+      "expectedErrors": true,
+      "description": "patron con variante inexistente -> error estatico (F2)"
+    },
+    "units/match-badarity.clsx": {
+      "expectedErrors": true,
+      "description": "patron con aridad incorrecta -> error estatico (F2)"
+    },
+    "units/match-destr-unprovable.clsx": {
+      "expectedErrors": true,
+      "description": "destructuring-let no demostrable -> error estatico (F2)"
+    },
+    "units/destr-class-notclass.clsx": {
+      "expectedErrors": true,
+      "description": "destructuring-let de clase: nombre no es clase -> error estatico"
+    },
+    "units/destr-class-arity.clsx": {
+      "expectedErrors": true,
+      "description": "destructuring-let de clase: aridad no coincide con __destructurate -> error estatico"
+    },
+    "units/destr-class-type.clsx": {
+      "expectedErrors": true,
+      "description": "destructuring-let de clase: valor de otra clase -> error estatico"
+    },
+    "units/destr-class-nomagic.clsx": {
+      "expectedErrors": true,
+      "description": "destructuring-let de clase: falta __destructurate -> error estatico"
+    },
+    "units/match-union-bad.clsx": {
+      "expectedErrors": true,
+      "description": "acceso a miembro ausente en parte de la union (F5) -> error estatico"
+    },
+    "units/match-class-nomatch.clsx": {
+      "expectedErrors": true,
+      "description": "clase sin __match en modo patron (F6) -> error estatico"
+    },
+    "units/match-class-badvariant.clsx": {
+      "expectedErrors": true,
+      "description": "variante inexistente en el enum E de __match (F6) -> error estatico"
+    },
+    "units/match-class-badarity.clsx": {
+      "expectedErrors": true,
+      "description": "aridad del patron no coincide con el retorno de __unpack (F6) -> error estatico"
+    },
+    "units/arrow-return-bad.clsx": {
+      "expectedErrors": true,
+      "description": "`<-` sin target (F4) -> error de compilacion"
+    },
+    "units/ifexpr-no-else.clsx": {
+      "expectedErrors": true,
+      "description": "`if`-expresion sin `else` (F3) -> error de sintaxis"
+    },
+    "units/ifexpr-nodeliver.clsx": {
+      "expectedErrors": true,
+      "description": "rama de `if`-expresion sin `<-` (B1) -> error de compilacion"
+    },
+    "units/conv-union.clsx": {
+      "expectedErrors": true,
+      "description": "`float()` sobre union de builtins (B2) -> error estatico"
+    },
+    "units/generic-param-bad.clsx": {
+      "expectedErrors": true,
+      "description": "argumento incompatible con interface generica -> error estatico"
+    },
+    "units/generic-type-args-bad.clsx": {
+      "expectedErrors": true,
+      "description": "argumento de tipo explicito incompatible con el valor -> error estatico"
+    },
+    "units/f64arr.clsx": {
+      "args": ["ola", "mundo"]
+    },
+    "units/bench_fib.clsx": {
+      "regex": "fib\\(26\\): 121393"
+    },
+    "units/b7.clsx": {
+      "regex": "http ok: true",
+      "skipOnStderrRegex": "red|connect|timeout|resolve|internet|dns|failed to lookup|error sending request",
+      "skipReason": "sin red (b7 es smoke de http)"
+    },
+    "availible/libmod.clsx": {
+      "skip": "modulo (incluido por 22-include), no tiene main"
+    }
+  }
+}

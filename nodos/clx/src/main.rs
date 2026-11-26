@@ -54,6 +54,9 @@ fn dispatch(cmd: &str, args: &[String]) -> i32 {
         // Compilación
         "build" => subcommands::build::execute(args),
 
+        // Toolchain nativo (AOT)
+        "setup" => subcommands::setup::execute(args),
+
         // Servidor LSP
         "lsp" => subcommands::lsp::execute(args),
 
@@ -117,6 +120,12 @@ fn print_help() {
     println!();
     println!("Compilación:");
     println!("  build [archivo] -o <out>    Empaquetar a .clsapp (usa 'entry' de cls.json)");
+    println!();
+    println!("Toolchain nativo (AOT):");
+    println!("  setup llvm                 Detectar LLVM (Windows/Linux/macOS)");
+    println!("  setup llvm --install       Descargar e instalar un SDK LLVM");
+    println!("  setup llvm --dry-run       Mostrar el plan sin descargar");
+    println!("  setup aot                  Estado del backend AOT/inkwell");
     println!();
     println!("Servidor LSP:");
     println!("  lsp [--silent]              Language Server (stdin/stdout)");

@@ -11,7 +11,7 @@ clx <subcomando> [opciones] [argumentos]
 
 | Subcomando | Estado |
 |---|---|
-| `new`, `add`, `remove`/`rm`, `install`/`i`, `ls`, `info`, `audit`, `test`, `start`, `run`, `check`, `repl`, `build`, `lsp`, `ast`, `maptype`, `clean`, `-v`/`--version`, `-h`/`--help` | Implementados |
+| `new`, `add`, `remove`/`rm`, `install`/`i`, `ls`, `info`, `audit`, `test`, `start`, `run`, `check`, `repl`, `build`, `setup`, `lsp`, `ast`, `maptype`, `clean`, `-v`/`--version`, `-h`/`--help` | Implementados |
 | `login`, `publish`, `yank`, `search` | **Fase B/C** (requieren el registry) |
 | `init`, `tree`, `fmt` | **Placeholder** - imprimen "no implementado" y salen con código 1 |
 | `--quiet` | Silencia logs; se usa **antes** del subcomando: `clx --quiet run ...` |
@@ -207,6 +207,38 @@ Si hay extensiones nativas, `clx build` copia las librerías resueltas a
 `dist/native-libs/<paquete>@<version>/`, conserva sus nombres originales,
 deduplica por contenido y falla ante colisiones. Cada paquete tiene su propia
 carpeta: no se mezclan versiones.
+
+## `clx setup llvm|aot`
+
+Prepara el toolchain nativo del backend AOT. La detección es multiplataforma
+(Windows, Linux y macOS) y distingue dos cosas:
+
+- **toolchain**: `clang`, `lld-link`, `llvm-objdump`, `llvm-pdbutil`, etc.
+  Es lo que trae el instalador oficial de Windows.
+- **SDK**: `llvm-config`, headers C++/C y librerías enlazables. Es lo que
+  necesitan `llvm-sys` e inkwell para compilar el backend.
+
+```bash
+clx setup llvm                  # diagnóstico legible
+clx setup llvm --json           # diagnóstico JSON
+clx setup llvm --prefix <dir>   # detectar una instalación concreta
+clx setup llvm --install        # descargar e instalar un SDK LLVM
+clx setup llvm --dry-run        # mostrar el plan sin descargar
+clx setup llvm --require-sdk    # exit 1 si falta el SDK
+clx setup aot                   # estado del backend AOT/inkwell
+```
+
+Orden de búsqueda: `LLVM_SYS_<major>_PREFIX`, `LLVM_HOME`, `LLVM_PREFIX`,
+`PATH`, prefijos estándar por SO (Program Files/Chocolatey/Scoop en Windows;
+`/usr/lib/llvm-*`/Homebrew/MacPorts en Unix) y `llvm-config --prefix`.
+El instalador descarga el asset oficial de `llvm/llvm-project`, verifica el
+SHA256 cuando el release lo publica y deja el SDK en
+`~/.cls/toolchains/llvm-<version>/`.
+
+> En Windows, el instalador oficial `LLVM-<version>-win64.exe` **no** trae
+> `llvm-config`, headers ni librerías estáticas. `clx setup llvm` lo detecta
+> como toolchain y marca `SDK listo: no`; para inkwell hace falta el archivo
+> `clang+llvm-...-windows-msvc.tar.xz` o compilar LLVM desde fuente.
 
 ## `clx repl`
 

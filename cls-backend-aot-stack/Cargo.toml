@@ -1,0 +1,30 @@
+[package]
+name = "cls-backend-aot-stack"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+build = "build.rs"
+
+[features]
+default = []
+# El SDK oficial de LLVM 23.1.6 para Windows trae LLVM-C.dll + LLVM-C.lib, pero
+# sus libs estáticas usan rpmalloc y chocan con el CRT de Rust. Enlazamos
+# dinámicamente contra la API C: `llvm-sys` no linkea por su cuenta y nuestro
+# build.rs aporta LLVM-C.lib/libLLVM.so.
+inkwell = ["dep:inkwell", "dep:llvm-sys"]
+
+[dependencies]
+cls-core = { workspace = true }
+cls-backend-api = { workspace = true }
+cls-toolchain = { workspace = true }
+thiserror = "2"
+
+[build-dependencies]
+cc = "1"
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+inkwell = { version = "0.11.0", default-features = false, features = ["llvm23-1"], optional = true }
+# `no-llvm-linking` + `disable-alltargets-init`: no ejecutar `llvm-config` ni
+# linkear libs estáticas. Nuestro build.rs compila los wrappers de targets y
+# enlaza LLVM-C.dll dinámicamente.
+llvm-sys = { version = "231.0.2", default-features = false, features = ["no-llvm-linking", "disable-alltargets-init"], optional = true }

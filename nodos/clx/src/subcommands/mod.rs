@@ -13,3 +13,4 @@ pub mod ls;
 pub mod audit;
 pub mod test;
 pub mod start;
+pub mod setup;

@@ -1,4 +1,5 @@
 # === Build (Rust) ===
+/target-*
 /target
 **/target
 **/out/

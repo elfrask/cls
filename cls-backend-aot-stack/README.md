@@ -1,0 +1,82 @@
+# cls-backend-aot-stack
+
+Backend AOT nativo de CLS sobre LLVM. **Estado F1: API, toolchain y spike
+inkwell funcionando**; el codegen CIR → LLVM IR → objeto todavía no está
+implementado y `BackendCompile::compile` devuelve `BackendError::Unsupported`.
+
+## Contenido
+
+| Archivo | Rol |
+| --- | --- |
+| `src/lib.rs` | `AotStackCompile`, `AotStatus`, implementación de `BackendCompile` |
+| `src/llvm_target_wrappers.c` | Wrappers de `LLVMInitializeAll*` para enlazar LLVM-C |
+| `build.rs` | Detección del SDK y enlace dinámico contra `LLVM-C` |
+| `tests/clang_object.rs` | Spike: LLVM IR → objeto nativo con `clang` (sin inkwell) |
+| `tests/inkwell_spike.rs` | Spike de inkwell (`--features inkwell`) |
+| `examples/aot_probe.rs` | Imprime `AotStackCompile::for_host().status()` |
+
+## Toolchain vs SDK
+
+`cls-toolchain` distingue dos cosas:
+
+* **toolchain**: `clang`, `lld-link`, etc. Alcanza para el spike de IR → objeto.
+* **SDK**: `llvm-config`, headers C++/C y `LLVM-C.lib`/`LLVM-C.dll`. Es lo que
+  necesitan `llvm-sys`/inkwell.
+
+En esta máquina `C:\Program Files\LLVM` es un toolchain (clang 23.1.4) pero no
+un SDK. `clx setup llvm --install` instaló LLVM 23.1.6 completo en
+`~/.cls/toolchains/llvm-23.1.6`; el probe prefiere ese SDK sobre `Program Files`.
+
+## Compilar y testear
+
+```powershell
+# Build por defecto: no requiere LLVM ni compila inkwell.
+cargo test -p cls-backend-aot-stack
+
+# Spike inkwell: requiere el SDK gestionado y LLVM-C.dll en PATH al ejecutar.
+$env:PATH = "$env:USERPROFILE\.cls\toolchains\llvm-23.1.6\bin;$env:PATH"
+cargo test -p cls-backend-aot-stack --features inkwell
+
+cargo run -p cls-backend-aot-stack --example aot_probe
+```
+
+`build.rs` busca el SDK en `LLVM_SYS_231_PREFIX`, `LLVM_HOME`, `LLVM_PREFIX`,
+`~/.cls/toolchains/llvm-*` y `C:\Program Files\LLVM` (en ese orden de
+preferencia por SDK completo). No hace falta exportar `LLVM_SYS_231_PREFIX` si
+el SDK está en `~/.cls/toolchains`.
+
+El test `clang_compiles_minimal_llvm_ir_to_a_native_object` imprime el comando
+exacto, el tamaño y el magic del objeto. Si no hay `clang`, hace `eprintln!` y
+termina OK (skip).
+
+## inkwell en Windows
+
+El SDK oficial 23.1.6 tiene dos problemas de empaquetado:
+
+1. `llvm-config --system-libs` emite rutas de la máquina de build
+   (`S:/llvm/.../zstd_static.lib`) y libs `zs.lib`/`xml2s.lib` que no existen.
+2. Sus libs estáticas usan `rpmalloc` y chocan con el CRT de Rust.
+
+Solución implementada:
+
+- `llvm-sys` corre con `no-llvm-linking` + `disable-alltargets-init`.
+- `build.rs` compila los 10 wrappers de `LLVMInitializeAll*` con `cc`.
+- Se enlaza dinámicamente `LLVM-C.lib` (`LLVM-C.dll` en runtime).
+- No se enlazan las libs estáticas de LLVM, zlib ni zstd.
+
+En Linux/macOS se busca `libLLVM-C.so`/`libLLVM-C.dylib` o `libLLVM*.so`; si la
+API C vive dentro de `libLLVM`, se enlaza esa.
+
+## Fases
+
+| Fase | Entregable | Duración relativa | Gate |
+|---|---|---|---|
+| F0 | Baseline, ADR, spike LLVM, CI mínimo | 1–2 semanas | `return 42` + `print` nativo en Win/Linux/macOS |
+| F1 | API `BackendCompile`, crates, feature flags, extracción de pipeline/host | 2–3 semanas | `cargo test` verde; portable sin LLVM |
+| F2 | CIR + verificación + emisión de objetos (subset escalar) | 3 semanas | 30 programas emiten `.o` válido y determinista |
+| F3 | Runtime nativo + link + ejecución escalar | 4 semanas | 30 programas corren nativos; arranque ≤20 ms |
+| F4a | Arena, strings, arrays, records, tuples, internals nativos | 4–6 semanas | 70–80% de `units/`; 21 tests de internals |
+| F4b | FFI estructurado + CMX | 2–3 semanas | Suites FFI/CMX 100% |
+| F4c | Clases, enums, magics, closures, excepciones | 3–4 semanas | Corpus restante 100% |
+| F5 | Paridad total, sandbox, performance, hardening | 2–3 semanas | 92/92 + 24/25 + diferenciales; 0 P0/P1 |
+| F6 | Release, firma, rollback | 1–2 semanas | Artefactos firmados; portable intacto |

@@ -1,0 +1,9 @@
+[package]
+name = "cls-backend-wasm-portable"
+version = "2.0.0"
+edition = "2021"
+license = "MIT"
+
+[dependencies]
+cls-core = { workspace = true, features = ["wasm-backend"] }
+cls-backend-api = { workspace = true }

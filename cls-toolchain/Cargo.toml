@@ -1,0 +1,18 @@
+[package]
+name = "cls-toolchain"
+version = "2.0.0"
+edition = "2021"
+license = "MIT"
+description = "LLVM detection and installation for the CLS native (AOT) toolchain"
+repository = "https://github.com/frask/cls"
+
+# cls-toolchain is a workspace member, but it has no dependency on cls-core,
+# wasmtime, inkwell or any other CLS crate: probing/installing an LLVM SDK must
+# never leak into the portable nodes.
+
+[dependencies]
+dirs = "6"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.10"
+ureq = "2"

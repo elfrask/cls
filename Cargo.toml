@@ -5,6 +5,10 @@ members = [
     "cls-runtime",
     "cls-jit",
     "cls-internals",
+    "cls-backend-api",
+    "cls-backend-wasm-portable",
+    "cls-backend-aot-stack",
+    "cls-toolchain",
     "nodos/clx",
     "nodos/clxb",
     "nodos/clxr",
@@ -22,6 +26,10 @@ repository = "https://github.com/frask/cls"
 cls-core = { path = "cls-core" }
 cls-runtime = { path = "cls-runtime" }
 cls-jit = { path = "cls-jit" }
+cls-backend-api = { path = "cls-backend-api" }
+cls-backend-wasm-portable = { path = "cls-backend-wasm-portable" }
+cls-backend-aot-stack = { path = "cls-backend-aot-stack" }
+cls-toolchain = { path = "cls-toolchain" }
 
 # Las dependencias (wasmtime/Cranelift) compiladas optimizadas -> el JIT compila
 # WASM->nativo mucho más rápido incluso en build debug.

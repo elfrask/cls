@@ -68,6 +68,40 @@ Estimación: **~13–18 semanas** para un AOT útil (escalares + datos + FFI/CMX
 - [`RUNTIME_LLVM.md`](RUNTIME_LLVM.md) — memoria, runtime, excepciones, FFI, LLVM/inkwell, debug y MCU.
 - [`TESTING_CI.md`](TESTING_CI.md) — baseline, bug de CRLF, matriz de tests, CI, benchmarks y rollback.
 
+## Estado de implementación (F0/F1)
+
+- `clx setup llvm` detecta LLVM en Windows/Linux/macOS y distingue **toolchain**
+  (`clang`, `lld-link`) de **SDK** (`llvm-config`, headers, libs).
+- `clx setup llvm --install` descarga el SDK oficial a
+  `~/.cls/toolchains/llvm-<version>/`; `--dry-run` muestra el plan.
+- `clx setup aot` reporta el estado del backend nativo/inkwell.
+- `cls-backend-api` compila el trait `BackendCompile` y sus tipos.
+- `cls-backend-wasm-portable` implementa `WasmPortableCompile` y compila un
+  `main` mínimo a WASM.
+- `cls-backend-aot-stack` implementa `AotStackCompile`, valida toolchain/SDK y
+  tiene dos spikes: `clang` (IR → objeto COFF/ELF/Mach-O) e **inkwell** (crea,
+  verifica e imprime IR con LLVM 23.1.6).
+- `examples/test/aot-parity` confirma el baseline JIT: **116 PASS / 0 FAIL /
+  1 SKIP** (92/92 units + 24/1 availible).
+
+La instalación oficial de LLVM en Windows no incluye el SDK de desarrollo; por
+eso `clx setup llvm` marca `SDK listo: no` hasta instalar el archivo
+`clang+llvm-...-windows-msvc.tar.xz` o compilar LLVM desde fuente. En esta
+máquina `clx setup llvm --install` instaló el SDK 23.1.6 completo y el probe
+ahora lo prefiere sobre `C:\Program Files\LLVM`.
+
+### inkwell en Windows
+
+El SDK oficial 23.1.6 tiene dos defectos: `llvm-config --system-libs` emite
+rutas de la máquina de build (`S:/llvm/.../zstd_static.lib`) y sus libs
+estáticas usan `rpmalloc`, que choca con el CRT de Rust. La solución es enlazar
+dinámicamente `LLVM-C.dll`:
+
+- `llvm-sys` con `no-llvm-linking` + `disable-alltargets-init`;
+- wrappers de `LLVMInitializeAll*` compilados localmente con `cc`;
+- `build.rs` detecta el SDK y enlaza `LLVM-C.lib`/`libLLVM-C`;
+- en runtime, `LLVM-C.dll` debe estar en `PATH` o junto al binario.
+
 ## Metodología
 
 El plan se construyó con seis workstreams de análisis en paralelo, cada uno con acceso de sólo lectura al repositorio:

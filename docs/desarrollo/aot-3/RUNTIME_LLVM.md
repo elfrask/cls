@@ -273,10 +273,23 @@ El paquete oficial de LLVM es un toolchain, no un SDK: no trae `llvm-config` ni 
 
 Requisitos:
 
-- `LLVM_SYS_231_PREFIX` apuntando al prefijo de LLVM.
+- `LLVM_SYS_231_PREFIX` apuntando al prefijo de LLVM (opcional si el SDK está en
+  `~/.cls/toolchains/llvm-*`; `build.rs` lo detecta).
 - CRT consistente: `cls-aot` con `/MD`; LLVM con `CMAKE_MSVC_RUNTIME_LIBRARY=MultiThreadedDLL`.
 - `cl.exe` desde “x64 Native Tools Command Prompt”; el `link.exe` de MSYS2 en `PATH` es una trampa.
 - `lld-link` o `link.exe` con ruta absoluta.
+
+**Workaround implementado para el SDK oficial 23.1.6**: sus libs estáticas
+dependen de zstd/xml2 no empaquetados y usan `rpmalloc`, que choca con el CRT de
+Rust. En vez de enlazar las libs estáticas:
+
+- `llvm-sys` usa `no-llvm-linking` + `disable-alltargets-init`;
+- `build.rs` compila los wrappers de `LLVMInitializeAll*` con `cc`;
+- se enlaza dinámicamente `LLVM-C.lib` y en runtime se usa `LLVM-C.dll`;
+- no se enlazan las libs estáticas de LLVM, zlib ni zstd.
+
+Esto permite que `inkwell` cree, verifique e imprima IR con el SDK oficial, sin
+depender de `llvm-config --system-libs`.
 
 ### 5.3 Linux/macOS
 
@@ -383,7 +396,65 @@ Así el caret y los frames funcionan aunque se strippee el debug info.
 - `Int` i64/Float f64 son caros; documentar y evaluar un perfil futuro `i32/f32`.
 - QEMU para tests: `qemu-system-arm -M lm3s6965evb`, `qemu-system-riscv32 -M virt`.
 
-## 7. Sandbox y seguridad
+## 7. LLVM JIT y costo de FFI
+
+### 7.1 ¿LLVM puede ejecutar JIT?
+
+Sí. LLVM tiene dos generaciones de JIT:
+
+- **ORC JIT** (moderno): `LLJIT`, `LazyLLJIT`, capas de compilación; API C en
+  `llvm-c/Orc.h` y API C++ en `llvm/ExecutionEngine/Orc`.
+- **MCJIT** (legacy): la API histórica de LLVM-C
+  (`LLVMCreateExecutionEngineForModule`); sigue existiendo pero no es el camino
+  recomendado para código nuevo.
+
+`lli` es el ejecutor JIT/interpreter de LLVM para IR.
+
+Para CLS, **no hace falta** usar LLVM como JIT en esta fase:
+
+- `clx run` ya tiene un JIT estable: CLS → WASM → wasmtime/Cranelift.
+- Inkwell está orientado a construir IR y emitir objetos; no expone un wrapper
+  completo de ORC. Para un JIT LLVM habría que usar `llvm-sys` + Orc C API o
+  C++ ORC.
+- Un JIT LLVM podría ser útil para el REPL o para evitar el objeto/executable
+  intermedio, pero es un proyecto separado (P2 en el plan).
+
+### 7.2 ¿LLVM reduce el costo de cruzar la frontera FFI?
+
+Sí, pero no por “ser LLVM” en sí, sino por **eliminar capas**:
+
+| Costo actual (JIT wasm) | AOT nativo con LLVM |
+|---|---|
+| Cruce WASM → host de wasmtime | Llamada nativa directa/indirecta |
+| Wrapper dinámico `Linker::func_new` + `Val` | Prototipo LLVM tipado, sin boxing |
+| `Cif::new` por llamada (libffi) | `Cif` cacheado o llamada indirecta tipada |
+| Varias `Vec` por llamada | Slots/argumentos en registros/stack nativo |
+| Traducción de offsets de memoria lineal ↔ host | Punteros de arena ya son direcciones host |
+| Marshalling de `CString`/records | Igual, pero zero-copy para records/arrays/structs |
+
+Órdenes de magnitud aproximados:
+
+- JIT actual: **~300–800 ns** por llamada trivial (puede llegar a µs con strings).
+- AOT con `Cif` cacheado: **~30–100 ns**.
+- AOT con llamada indirecta tipada: **~2–10 ns** + marshalling.
+- Callback C→CLS con thunk: **~5–15 ns**.
+
+Lo que LLVM **no** puede eliminar:
+
+- la llamada a través de una DLL/SO dinámica (PLT/GOT, caché, ABI);
+- el marshalling de `CString`, `CStruct`, `CRecord`, `CArray`;
+- la copia/terminación en NUL de strings;
+- el costo del syscall si la función C hace I/O.
+
+Si la función C está disponible como bitcode y se linkea con LTO, LLVM puede
+inlinearla y eliminar la llamada; con una DLL externa, no. La ganancia grande
+viene de sacar wasmtime/libffi del camino, no de la optimización del compilador.
+
+Conclusión: AOT-3 debe priorizar **llamadas tipadas** y **Cif cacheado**; eso
+reduce el FFI de µs a decenas de ns sin necesidad de LTO. El JIT actual puede
+beneficiarse del mismo cambio de `Cif`/wrappers aunque no se migre a AOT.
+
+## 8. Sandbox y seguridad
 
 - AOT no tiene la memoria lineal aislada ni el epoch interruption de wasmtime.
 - Un binario AOT con FFI corre con los privilegios del proceso.
