@@ -77,6 +77,7 @@ backend los **fusiona dentro del módulo CLS** (cero imports de internals).
 - `desarrollo/testing.md` - suites Rust/JIT/diferenciales, Tombstone y `clx test`.
 - `desarrollo/agregar-feature.md` - cómo agregar una feature al lenguaje.
 - `desarrollo/agregar-modulo-interno.md` - cómo agregar un módulo interno.
+- `desarrollo/aot-3/README.md` - plan de migración al backend AOT nativo (LLVM/inkwell), API `BackendCompile` y crates `WasmPortableCompile`/`AotStackCompile`.
 - `desarrollo/minilaravel.md` - Tombstone: framework HTTP en CLS puro (App, router, CMX, ORM, auth, consola y tests).
 
 ### Decisiones de diseño
