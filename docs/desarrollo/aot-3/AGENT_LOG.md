@@ -72,6 +72,12 @@ Este archivo conserva el contexto de los workstreams ejecutados en la rama
   `pow_{i64,f64}`.
 - División/resto entero insertan un chequeo de divisor cero con trap
   (`cls_rt_panic_div_zero`) antes del `sdiv`/`srem`.
+- Los shifts enmascaran el contador a 6 bits (`n & 63`) para replicar WASM;
+  sin eso LLVM trata `x << 64` como poison.
+- **P2 conocido para F3:** `INT64_MIN / -1` y `INT64_MIN % -1` no tienen
+  chequeo dedicado. WASM traps en la división y devuelve 0 en el resto; LLVM
+  `sdiv`/`srem` es UB en ese caso. Agregar `cls_rt_panic_div_overflow` (div) y
+  el caso 0 (rem) al implementar el runtime.
 - `&&`/`||` (y `&`/`|` sobre Bool) se bajan con bloques short-circuit, no con
   `select`: preserva los efectos laterales.
 
