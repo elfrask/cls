@@ -956,6 +956,14 @@ impl<'a> FuncLower<'a> {
         self.push_scope();
         if let Some(init) = &for_statement.init {
             self.lower_statement(init)?;
+            if self.terminated() {
+                // `for (return ...; ...)` / `for (break; ...)`: el init ya
+                // cortó el flujo; no se emite el loop.
+                let exit_bb = self.new_block("for.end");
+                self.switch_to(exit_bb);
+                self.pop_scope();
+                return Ok(());
+            }
         }
 
         let condition_bb = self.new_block("for.cond");
@@ -1944,8 +1952,10 @@ impl<'a> FuncLower<'a> {
             }
         };
 
+        let qualified_callee = join_ns(&self.namespace, &callee_name);
         let (callee_name, signature) = self.resolve_function(&callee_name).ok_or_else(|| {
-            if self.native_fns.contains(&callee_name) {
+            if self.native_fns.contains(&callee_name) || self.native_fns.contains(&qualified_callee)
+            {
                 LowerError::at(
                     format!(
                         "AOT F2 no soporta la función nativa/FFI '{}'; llega en F4b",

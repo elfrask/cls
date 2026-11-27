@@ -10,7 +10,6 @@ use std::sync::Once;
 use inkwell::basic_block::BasicBlock;
 use inkwell::builder::Builder;
 use inkwell::context::Context;
-use inkwell::module::Module as LlvmModule;
 use inkwell::targets::{
     CodeModel as LlvmCodeModel, FileType, InitializationConfig, RelocMode as LlvmRelocMode, Target,
     TargetTriple,
@@ -21,9 +20,8 @@ use inkwell::{FloatPredicate, IntPredicate, OptimizationLevel};
 
 use cls_backend_api::{
     AbiType, ArtifactMetadata, ArtifactPayload, BackendError, BackendErrorKind, BackendId,
-    BackendRequest, BackendSpecific, CodegenTarget, CompileArtifact, DebugInfo, ExportSig,
-    NativeArtifact, NativeSymbol, ObjectFormat, OutputKind, SymbolKind, TypeDesc,
-    BACKEND_API_VERSION,
+    BackendRequest, BackendSpecific, CodegenTarget, CompileArtifact, ExportSig, NativeArtifact,
+    NativeSymbol, ObjectFormat, OutputKind, SymbolKind, TypeDesc, BACKEND_API_VERSION,
 };
 use cls_cir::{
     BinOp, Block, CmpOp, ConstValue, Function, InstKind, Module as CirModule, TermKind, Ty, UnOp,
@@ -168,9 +166,9 @@ fn emit_with_inkwell(
 
     for function in &cir.functions {
         let value = functions[&function.name];
-        define_function(&context, &module, &builder, function, value, &functions).map_err(
-            |message| BackendError::codegen(BackendId::AotStack, message, Some(function.span)),
-        )?;
+        define_function(&context, &builder, function, value, &functions).map_err(|message| {
+            BackendError::codegen(BackendId::AotStack, message, Some(function.span))
+        })?;
     }
 
     if let Err(error) = module.verify() {
@@ -294,7 +292,6 @@ fn llvm_type<'ctx>(context: &'ctx Context, ty: Ty) -> Option<BasicTypeEnum<'ctx>
 
 fn define_function<'ctx>(
     context: &'ctx Context,
-    _module: &LlvmModule<'ctx>,
     builder: &Builder<'ctx>,
     function: &Function,
     fn_value: FunctionValue<'ctx>,
@@ -480,7 +477,7 @@ fn emit_inst<'ctx>(
         InstKind::Bin { op, ty, lhs, rhs } => {
             let lhs = get_value(values, *lhs)?;
             let rhs = get_value(values, *rhs)?;
-            Ok(Some(binary(builder, context, *op, *ty, lhs, rhs)?))
+            Ok(Some(binary(builder, *op, *ty, lhs, rhs)?))
         }
         InstKind::Cmp { op, ty, lhs, rhs } => {
             let lhs = get_value(values, *lhs)?;
@@ -528,7 +525,6 @@ fn constant<'ctx>(context: &'ctx Context, value: ConstValue) -> BasicValueEnum<'
 
 fn binary<'ctx>(
     builder: &Builder<'ctx>,
-    context: &'ctx Context,
     op: BinOp,
     ty: Ty,
     lhs: BasicValueEnum<'ctx>,
@@ -567,7 +563,6 @@ fn binary<'ctx>(
         }
     }
     .map_err(|error| format!("int {}: {error}", op.name()))?;
-    let _ = context;
     Ok(value.into())
 }
 
@@ -857,7 +852,3 @@ fn backend_hash(object: &[u8], triple: &str, llvm_version: Option<&str>, module:
     }
     hash
 }
-
-// Mantener el import de `DebugInfo` para cuando se implemente DWARF/CodeView.
-#[allow(dead_code)]
-fn _debug_info_placeholder(_debug: DebugInfo) {}
