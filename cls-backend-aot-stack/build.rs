@@ -149,28 +149,11 @@ fn find_llvm_prefix() -> Option<PathBuf> {
     }
 
     let mut candidates: Vec<PathBuf> = Vec::new();
+    // Primero los SDKs gestionados por `clx setup llvm`, que sí traen
+    // headers y una librería enlazable. En Windows `C:\Program Files\LLVM`
+    // suele ser sólo el toolchain oficial (clang/lld) y no alcanza para inkwell.
+    push_cls_toolchains(&mut candidates);
     if cfg!(target_os = "windows") {
-        // Primero los SDKs gestionados por `clx setup llvm`, que sí traen
-        // headers y LLVM-C.lib. `C:\Program Files\LLVM` suele ser sólo el
-        // toolchain oficial (clang/lld) y no alcanza para inkwell.
-        if let Ok(home) = env::var("USERPROFILE") {
-            let toolchains = Path::new(&home).join(".cls").join("toolchains");
-            candidates.push(toolchains.join("llvm-23.1.6"));
-            if let Ok(entries) = std::fs::read_dir(&toolchains) {
-                for entry in entries.flatten() {
-                    let path = entry.path();
-                    if path.is_dir()
-                        && path
-                            .file_name()
-                            .and_then(|n| n.to_str())
-                            .map(|n| n.to_ascii_lowercase().starts_with("llvm-"))
-                            .unwrap_or(false)
-                    {
-                        candidates.push(path);
-                    }
-                }
-            }
-        }
         if let Ok(program_files) = env::var("ProgramFiles") {
             candidates.push(Path::new(&program_files).join("LLVM"));
         }
@@ -189,6 +172,34 @@ fn find_llvm_prefix() -> Option<PathBuf> {
         return Some(sdk.clone());
     }
     candidates.into_iter().find(|p| p.is_dir())
+}
+
+fn push_cls_toolchains(candidates: &mut Vec<PathBuf>) {
+    let home = if cfg!(target_os = "windows") {
+        env::var("USERPROFILE").ok()
+    } else {
+        env::var("HOME").ok()
+    };
+    let Some(home) = home else { return };
+    let toolchains = Path::new(&home).join(".cls").join("toolchains");
+    candidates.push(toolchains.join("llvm-23.1.6"));
+    if let Ok(entries) = std::fs::read_dir(&toolchains) {
+        let mut managed: Vec<PathBuf> = entries
+            .flatten()
+            .map(|entry| entry.path())
+            .filter(|path| {
+                path.is_dir()
+                    && path
+                        .file_name()
+                        .and_then(|name| name.to_str())
+                        .map(|name| name.to_ascii_lowercase().starts_with("llvm-"))
+                        .unwrap_or(false)
+            })
+            .collect();
+        managed.sort();
+        managed.reverse();
+        candidates.extend(managed);
+    }
 }
 
 fn has_sdk(prefix: &Path) -> bool {
