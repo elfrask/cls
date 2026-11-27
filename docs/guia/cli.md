@@ -272,6 +272,28 @@ Limpia el caché de compilación JIT en `~/.cache/cls/` (reporta archivos y
 bytes eliminados). `--all` además borra el directorio completo y el caché del
 workspace `[cwd]/.cls-cache/`.
 
+## Limpieza de builds aislados
+
+Los builds de agentes/CI pueden dejar varios `target-*` en la raíz. Para
+limpiarlos sin perder `clx`/`clxr`:
+
+```powershell
+powershell -File scripts\clean-large.ps1              # dry-run
+powershell -File scripts\clean-large.ps1 -Force       # borra target-*
+powershell -File scripts\clean-large.ps1 -Force -IncludeMainTarget -IncludeCaches
+```
+
+En Linux/macOS:
+
+```bash
+scripts/clean-large.sh --force
+scripts/clean-large.sh --force --include-main --include-caches
+```
+
+Antes de borrar, el script copia el `clx`/`clxr` más reciente a `tools/bin/`
+(ignorado por git). Por defecto **no** toca `target/`; `-IncludeMainTarget` lo
+incluye. `-IncludeCaches` agrega `~/.cache/cls`, `.cls-cache` y `.cls-types`.
+
 ## Variables de entorno
 
 | Variable | Efecto |

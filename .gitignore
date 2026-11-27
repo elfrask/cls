@@ -1,6 +1,7 @@
 # === Build (Rust) ===
 /target-*
 /target
+/tools/bin
 **/target
 **/out/
 wasmdump
