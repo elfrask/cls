@@ -1,15 +1,16 @@
-//! Backend AOT nativo de CLS sobre LLVM (esqueleto F1).
+//! Backend AOT nativo de CLS sobre LLVM.
 //!
 //! Este crate implementa el contrato [`BackendCompile`] para
-//! [`BackendId::AotStack`]. La F1 (esta entrega) cubre:
+//! [`BackendId::AotStack`]. La F2 cubre el **subset escalar**:
 //!
 //! * detección del toolchain LLVM vía [`cls_toolchain`];
 //! * estado accionable ([`AotStatus`]) y validación previa ([`BackendCompile::validate`]);
-//! * un spike que compila LLVM IR a objeto nativo invocando `clang` (ver
-//!   `tests/clang_object.rs`).
+//! * lowering AST tipado → CIR ([`cls_cir`]);
+//! * codegen CIR → LLVM IR → objeto nativo con inkwell (feature `inkwell`);
+//! * salidas `Object`, `LlvmIr`, `Bitcode` y `Assembly` (la ejecutable llega en F3).
 //!
-//! El codegen real (CIR → LLVM IR → objeto) todavía no está implementado:
-//! [`BackendCompile::compile`] devuelve [`BackendError::unsupported`].
+//! Sin la feature `inkwell`, [`BackendCompile::compile`] devuelve un error
+//! accionable: el build portable no enlaza LLVM.
 //!
 //! # inkwell
 //!
@@ -35,6 +36,9 @@ use cls_backend_api::{
 };
 use cls_core::error::Diagnostic;
 use cls_toolchain::LlvmInstallation;
+
+#[cfg(feature = "inkwell")]
+mod codegen;
 
 /// Estado consolidado del stack LLVM disponible para AOT.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -134,8 +138,8 @@ impl BackendCompile for AotStackCompile {
             artifact: ArtifactKind::NativeObject,
             // Todavía no hay lowering de excepciones para AOT.
             exceptions: false,
-            // Objetivo de la F2: DWARF/CodeView desde los spans de CLS.
-            debug_info: true,
+            // DWARF/CodeView desde los spans de CLS queda para F4/F5.
+            debug_info: false,
             ir: true,
             native_ffi: true,
             state_transfer: false,
@@ -200,19 +204,31 @@ impl BackendCompile for AotStackCompile {
         diagnostics
     }
 
-    fn compile(&self, _req: &BackendRequest<'_>) -> Result<CompileArtifact, BackendError> {
-        Err(BackendError::unsupported(
-            BackendId::AotStack,
-            "AOT en construcción (F1): CIR/objeto todavía no implementado",
-            None,
-        ))
+    fn compile(&self, req: &BackendRequest<'_>) -> Result<CompileArtifact, BackendError> {
+        #[cfg(feature = "inkwell")]
+        {
+            return codegen::compile_native(self, req);
+        }
+
+        #[cfg(not(feature = "inkwell"))]
+        {
+            let _ = req;
+            Err(BackendError::unsupported(
+                BackendId::AotStack,
+                "AOT F2 requiere compilar con `--features inkwell` y un SDK LLVM; \
+                 el build portable no enlaza LLVM",
+                None,
+            ))
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use cls_backend_api::{BackendErrorKind, BackendOptions, CodegenTarget, TypeMap};
+    #[cfg(not(feature = "inkwell"))]
+    use cls_backend_api::BackendErrorKind;
+    use cls_backend_api::{BackendOptions, CodegenTarget, TypeMap};
     use cls_core::error::Span;
     use cls_core::frontend::ast::{Module, Target};
     use cls_toolchain::DetectionSource;
@@ -305,7 +321,7 @@ mod tests {
             BackendCapabilities {
                 artifact: ArtifactKind::NativeObject,
                 exceptions: false,
-                debug_info: true,
+                debug_info: false,
                 ir: true,
                 native_ffi: true,
                 state_transfer: false,
@@ -384,19 +400,20 @@ mod tests {
         assert_eq!(backend.llvm_version(), None);
     }
 
+    #[cfg(not(feature = "inkwell"))]
     #[test]
-    fn compile_returns_the_f1_unsupported_error() {
+    fn compile_without_inkwell_returns_an_actionable_error() {
         let fixture = Fixture::new(native_target());
         let outcome =
             backend(Some(fake_installation(true, true)), false).compile(&fixture.request());
         let error = match outcome {
-            Ok(_) => panic!("la F1 no debe generar artefactos todavía"),
+            Ok(_) => panic!("sin inkwell no debe generar artefactos"),
             Err(error) => error,
         };
         assert_eq!(error.backend, BackendId::AotStack);
         assert_eq!(error.kind, BackendErrorKind::Unsupported);
-        assert!(error.message.contains("AOT en construcción (F1)"));
-        assert!(error.message.contains("CIR/objeto"));
+        assert!(error.message.contains("--features inkwell"));
+        assert!(error.message.contains("SDK LLVM"));
     }
 
     #[test]

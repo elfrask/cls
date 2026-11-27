@@ -274,10 +274,16 @@ pub struct WasmArtifact {
 
 #[derive(Debug, Clone)]
 pub struct NativeArtifact {
+    /// Objeto nativo. Se emite siempre que el formato de salida lo permita;
+    /// `OutputKind::Bitcode`/`Assembly` agregan los campos específicos abajo.
     pub object: Vec<u8>,
     pub object_format: ObjectFormat,
-    /// Texto LLVM IR si `options.common.emit_ir`.
+    /// Texto LLVM IR si `options.common.emit_ir` o `OutputKind::LlvmIr`.
     pub ir: Option<String>,
+    /// Bitcode LLVM si `OutputKind::Bitcode`.
+    pub bitcode: Option<Vec<u8>>,
+    /// Ensamblador nativo si `OutputKind::Assembly`.
+    pub assembly: Option<String>,
     pub symbols: Vec<NativeSymbol>,
     pub has_debug_info: bool,
 }

@@ -1,19 +1,54 @@
 # cls-backend-aot-stack
 
-Backend AOT nativo de CLS sobre LLVM. **Estado F1: API, toolchain y spike
-inkwell funcionando**; el codegen CIR → LLVM IR → objeto todavía no está
-implementado y `BackendCompile::compile` devuelve `BackendError::Unsupported`.
+Backend AOT nativo de CLS sobre LLVM. **Estado F2: subset escalar completo**.
+Con `--features inkwell`, `BackendCompile::compile` baja `AST → CIR → LLVM IR →
+objeto` y soporta `Object`, `LlvmIr`, `Bitcode` y `Assembly`. Sin la feature el
+build es portable y `compile` devuelve un error accionable (no enlaza LLVM).
 
 ## Contenido
 
 | Archivo | Rol |
 | --- | --- |
 | `src/lib.rs` | `AotStackCompile`, `AotStatus`, implementación de `BackendCompile` |
+| `src/codegen.rs` | CIR → LLVM IR → objeto/IR/bitcode/assembly con inkwell |
 | `src/llvm_target_wrappers.c` | Wrappers de `LLVMInitializeAll*` para enlazar LLVM-C |
 | `build.rs` | Detección del SDK y enlace dinámico contra `LLVM-C` |
 | `tests/clang_object.rs` | Spike: LLVM IR → objeto nativo con `clang` (sin inkwell) |
 | `tests/inkwell_spike.rs` | Spike de inkwell (`--features inkwell`) |
+| `tests/f2_scalar.rs` | 38 programas escalares + determinismo + `llvm-readobj` |
+| `examples/emit_object.rs` | Compila un `.clsx` a `.obj`/`.ll`/`.bc`/`.s` (F2) |
 | `examples/aot_probe.rs` | Imprime `AotStackCompile::for_host().status()` |
+
+## F2: qué compila
+
+- tipos `Int`, `Float`, `Bool`, `Char`;
+- locales `var`/`const`, `if`/`elif`/`else`, `while`, `loop`, `for`, `switch`,
+  `with`, `when`, `return`/`break`/`continue`;
+- aritmética, comparaciones, lógica short-circuit, bit a bit, shifts,
+  asignaciones compuestas, `++`/`--`;
+- ternario legacy, `?:` e `if`-expresión con `* <-`;
+- llamadas directas, recursión, `print` y conversiones `int()`, `float()`,
+  `bool()`.
+
+`main` mantiene la firma ABI del JIT `(args: String[]) -> int`; el handle de
+`args` viaja como `i64` opaco y leerlo es un error hasta F4a (strings/arrays).
+
+Los objetos referencian estos símbolos del runtime (F3):
+`cls_rt_print_i64`, `cls_rt_print_f64`, `cls_rt_print_bool`,
+`cls_rt_print_char`, `cls_rt_print_end`, `cls_rt_panic_div_zero`,
+`cls_rt_pow_i64`, `cls_rt_pow_f64`.
+
+## Salidas
+
+```rust
+use cls_backend_api::OutputKind;
+
+options.common.output = OutputKind::Object;   // .o/.obj (COFF/ELF/Mach-O)
+options.common.output = OutputKind::LlvmIr;   // objeto + IR de texto
+options.common.output = OutputKind::Bitcode;  // objeto + bitcode LLVM
+options.common.output = OutputKind::Assembly; // objeto + ensamblador
+// OutputKind::Executable -> error explícito hasta F3 (linkeo)
+```
 
 ## Toolchain vs SDK
 
@@ -33,11 +68,15 @@ un SDK. `clx setup llvm --install` instaló LLVM 23.1.6 completo en
 # Build por defecto: no requiere LLVM ni compila inkwell.
 cargo test -p cls-backend-aot-stack
 
-# Spike inkwell: requiere el SDK gestionado y LLVM-C.dll en PATH al ejecutar.
-$env:PATH = "$env:USERPROFILE\.cls\toolchains\llvm-23.1.6\bin;$env:PATH"
+# F2 completa: requiere el SDK gestionado. build.rs copia LLVM-C.dll a
+# target/debug[/deps], así que no hace falta tocar el PATH en Windows.
 cargo test -p cls-backend-aot-stack --features inkwell
 
 cargo run -p cls-backend-aot-stack --example aot_probe
+
+# Emitir un objeto/IR/bitcode/asm desde un .clsx (F2).
+cargo run -p cls-backend-aot-stack --features inkwell --example emit_object -- \
+  programa.clsx --emit obj -o programa.obj
 ```
 
 `build.rs` busca el SDK en `LLVM_SYS_231_PREFIX`, `LLVM_HOME`, `LLVM_PREFIX`,
@@ -73,7 +112,7 @@ API C vive dentro de `libLLVM`, se enlaza esa.
 |---|---|---|---|
 | F0 | Baseline, ADR, spike LLVM, CI mínimo | 1–2 semanas | `return 42` + `print` nativo en Win/Linux/macOS |
 | F1 | API `BackendCompile`, crates, feature flags, extracción de pipeline/host | 2–3 semanas | `cargo test` verde; portable sin LLVM |
-| F2 | CIR + verificación + emisión de objetos (subset escalar) | 3 semanas | 30 programas emiten `.o` válido y determinista |
+| F2 | CIR + verificación + emisión de objetos (subset escalar) | 3 semanas | **Completado**: 38 programas emiten `.o` válido y determinista |
 | F3 | Runtime nativo + link + ejecución escalar | 4 semanas | 30 programas corren nativos; arranque ≤20 ms |
 | F4a | Arena, strings, arrays, records, tuples, internals nativos | 4–6 semanas | 70–80% de `units/`; 21 tests de internals |
 | F4b | FFI estructurado + CMX | 2–3 semanas | Suites FFI/CMX 100% |

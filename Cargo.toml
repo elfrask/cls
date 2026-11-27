@@ -8,6 +8,7 @@ members = [
     "cls-backend-api",
     "cls-backend-wasm-portable",
     "cls-backend-aot-stack",
+    "cls-cir",
     "cls-toolchain",
     "nodos/clx",
     "nodos/clxb",
@@ -29,6 +30,7 @@ cls-jit = { path = "cls-jit" }
 cls-backend-api = { path = "cls-backend-api" }
 cls-backend-wasm-portable = { path = "cls-backend-wasm-portable" }
 cls-backend-aot-stack = { path = "cls-backend-aot-stack" }
+cls-cir = { path = "cls-cir" }
 cls-toolchain = { path = "cls-toolchain" }
 
 # Las dependencias (wasmtime/Cranelift) compiladas optimizadas -> el JIT compila

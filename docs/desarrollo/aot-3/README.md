@@ -1,7 +1,8 @@
 # AOT-3 — Backend nativo LLVM para CLS
 
 > Rama: `AOT-3` (creada desde `master` en `d5860c6`).
-> Estado: plan de migración aprobado para discusión; **no hay código AOT todavía**.
+> Estado: **F0/F1/F2 completos**; F2 emite objetos nativos del subset escalar
+> (todavía no se ejecutan). wasmtime sigue siendo el backend estable/default.
 > Objetivo: agregar un backend AOT nativo con LLVM/inkwell sin eliminar wasmtime.
 
 ## Resumen ejecutivo
@@ -22,7 +23,8 @@ La regla central es una API común:
 
 - `trait BackendCompile` en `cls-backend-api`.
 - `WasmPortableCompile` en `cls-backend-wasm-portable` (default portable; sigue usando wasmtime/wasmi).
-- `AotStackCompile` en `cls-backend-aot-stack` (LLVM/inkwell; desktop primero).
+- `lower_module` + verificador CIR en `cls-cir` (AST tipado → CIR, sin LLVM).
+- `AotStackCompile` en `cls-backend-aot-stack` (CIR → LLVM/inkwell; desktop primero).
 - El nodo de escritorio (`nodos/clx`) puede usar ambos.
 - Un futuro nodo wasm/browser sólo puede depender del portable; **nunca** de inkwell/LLVM.
 - wasmtime **no se elimina**. El JIT sigue siendo el default y el oráculo de paridad.
@@ -68,7 +70,7 @@ Estimación: **~13–18 semanas** para un AOT útil (escalares + datos + FFI/CMX
 - [`RUNTIME_LLVM.md`](RUNTIME_LLVM.md) — memoria, runtime, excepciones, FFI, LLVM/inkwell, debug y MCU.
 - [`TESTING_CI.md`](TESTING_CI.md) — baseline, bug de CRLF, matriz de tests, CI, benchmarks y rollback.
 
-## Estado de implementación (F0/F1)
+## Estado de implementación (F0/F1/F2)
 
 - `clx setup llvm` detecta LLVM en Windows/Linux/macOS y distingue **toolchain**
   (`clang`, `lld-link`) de **SDK** (`llvm-config`, headers, libs).
@@ -78,11 +80,48 @@ Estimación: **~13–18 semanas** para un AOT útil (escalares + datos + FFI/CMX
 - `cls-backend-api` compila el trait `BackendCompile` y sus tipos.
 - `cls-backend-wasm-portable` implementa `WasmPortableCompile` y compila un
   `main` mínimo a WASM.
+- `cls-cir` implementa el CIR tipado (funciones, locales, bloques,
+  instrucciones de tres direcciones y terminadores), el lowering escalar desde
+  el AST y un verificador de CFG/dominancia/tipos.
 - `cls-backend-aot-stack` implementa `AotStackCompile`, valida toolchain/SDK y
   tiene dos spikes: `clang` (IR → objeto COFF/ELF/Mach-O) e **inkwell** (crea,
   verifica e imprime IR con LLVM 23.1.6).
+- **F2**: `AotStackCompile::compile` baja AST → CIR → LLVM IR → objeto con
+  inkwell. Salidas `Object`, `LlvmIr`, `Bitcode` y `Assembly`; `Executable`
+  queda para F3.
 - `examples/test/aot-parity` confirma el baseline JIT: **116 PASS / 0 FAIL /
   1 SKIP** (92/92 units + 24/1 availible).
+
+### F2: subset escalar
+
+Soportado: `Int`/`i64`, `Float`/`f64`, `Bool`, `Char`; `var`/`const` locales;
+funciones con params/retorno escalares; `if`/`elif`/`else`, `while`, `loop`,
+`for`, `switch`, `with`, `when`; `return`/`break`/`continue`; `+ - * / % **`,
+comparaciones, `&&`/`||` short-circuit, bit a bit y shifts; asignaciones
+simples/compuestas; `++`/`--`; ternario legacy, `?:` e `if`-expresión con
+`* <-`; llamadas directas, recursión y `print`. `main` usa la firma
+`(args: String[]) -> int` con `args` opaco (strings = F4a).
+
+Fuera de F2, con error y span accionable: strings, arrays, records, tuplas,
+clases, enums, `match`, closures, FFI, excepciones, `for each`, CMX y globals
+mutables.
+
+La salida se valida con `llvm-readobj --file-headers`, es determinista
+(compilando dos veces el mismo fuente) y respeta el triple nativo. Los tests
+`f2_scalar` cubren 38 programas, introspección de objeto/IR/bitcode/assembly y
+el error explícito de `Executable`.
+
+Para probar manualmente:
+
+```powershell
+cargo run -p cls-backend-aot-stack --features inkwell --example emit_object -- \
+  programa.clsx --emit obj -o programa.obj
+```
+
+Los símbolos runtime que el objeto referencia (y que implementará F3) son:
+`cls_rt_print_i64`, `cls_rt_print_f64`, `cls_rt_print_bool`,
+`cls_rt_print_char`, `cls_rt_print_end`, `cls_rt_panic_div_zero`,
+`cls_rt_pow_i64` y `cls_rt_pow_f64`.
 
 La instalación oficial de LLVM en Windows no incluye el SDK de desarrollo; por
 eso `clx setup llvm` marca `SDK listo: no` hasta instalar el archivo

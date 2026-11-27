@@ -196,6 +196,7 @@ version = "2.0.0"
 dependencies = [
  "cc",
  "cls-backend-api",
+ "cls-cir",
  "cls-core",
  "cls-toolchain",
  "inkwell",
@@ -215,6 +216,13 @@ name = "cls-backend-wasm-portable"
 version = "2.0.0"
 dependencies = [
  "cls-backend-api",
+ "cls-core",
+]
+
+[[package]]
+name = "cls-cir"
+version = "2.0.0"
+dependencies = [
  "cls-core",
 ]
 

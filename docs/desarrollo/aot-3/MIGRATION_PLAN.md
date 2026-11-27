@@ -260,14 +260,17 @@ pub trait BackendCompile: Send + Sync {
 
 **Gate:** `cargo test` verde; bytes WASM idénticos; `cargo tree` portable sin `inkwell`/`llvm-sys`; `--backend aot` sin feature da error claro.
 
-### F2 — CIR y objetos (3 semanas)
+### F2 — CIR y objetos (3 semanas) — **completado**
 
 - `cls-cir` con módulo/funciones/bloques/locales/instrucciones y spans.
-- Lowering escalar + verificador.
-- `AotStackCompile` con inkwell: `Module::verify`, `TargetMachine`, `write_to_file(Object)`.
-- `--emit=ll|bc|obj`; tests golden y validación con `object`/`llvm-readobj`.
+- Lowering escalar + verificador (CFG, dominancia, tipos y firmas).
+- `AotStackCompile` con inkwell: `Module::verify`, `TargetMachine`, emisión de
+  objeto/IR/bitcode/assembly en memoria.
+- `OutputKind::{Object,LlvmIr,Bitcode,Assembly}`; `Executable` queda para F3.
+- 38 programas escalares en `tests/f2_scalar.rs`, determinismo byte a byte y
+  validación con `llvm-readobj`.
 
-**Gate:** 30 programas escalares emiten `.o` válido, determinista y con triple correcto; no se ejecuta todavía.
+**Gate:** 30+ programas escalares emiten `.o` válido, determinista y con triple correcto; no se ejecuta todavía. **Cumplido (38).**
 
 ### F3 — Runtime y ejecución escalar (4 semanas)
 

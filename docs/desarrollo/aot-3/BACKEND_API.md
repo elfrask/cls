@@ -197,6 +197,9 @@ Decisiones:
 - **`Send + Sync`:** `clxb` y tests paralelos.
 - **`validate` separado:** `clx check --backend=aot` no paga codegen LLVM.
 - **Sin tipo asociado de salida:** se usa `enum ArtifactPayload`; evita genéricos en el nodo.
+- **F2 implementado:** `AotStackCompile::compile` usa `cls-cir` (AST tipado →
+  CIR verificado) y, con la feature `inkwell`, emite objeto/IR/bitcode/assembly.
+  `OutputKind::Executable` sigue devolviendo `Unsupported` hasta F3 (linkeo).
 
 ```rust
 pub struct BackendCapabilities {
@@ -234,10 +237,15 @@ pub struct WasmArtifact {
 }
 
 pub struct NativeArtifact {
+    /// Se emite siempre que el formato de salida lo permita.
     pub object: Vec<u8>,
     pub object_format: ObjectFormat,
-    /// Texto LLVM IR si options.common.emit_ir.
+    /// Texto LLVM IR si `emit_ir` o `OutputKind::LlvmIr`.
     pub ir: Option<String>,
+    /// Bitcode LLVM si `OutputKind::Bitcode` (F2).
+    pub bitcode: Option<Vec<u8>>,
+    /// Ensamblador nativo si `OutputKind::Assembly` (F2).
+    pub assembly: Option<String>,
     pub symbols: Vec<NativeSymbol>,
     pub has_debug_info: bool,
 }

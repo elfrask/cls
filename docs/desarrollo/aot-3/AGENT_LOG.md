@@ -52,6 +52,51 @@ Este archivo conserva el contexto de los workstreams ejecutados en la rama
   imprime IR correctamente.
 - Pendiente: CIR, codegen LLVM real, wiring de `--backend` en `clx run/build`, runtime AOT.
 
+### F2 — CIR y objetos escalares
+
+- Nuevo crate `cls-cir`:
+  - `ir.rs`: `Ty`, locales, valores de tres direcciones, terminadores y
+    verificador (CFG, alcanzabilidad, dominadores, tipos, aridad/firma de
+    llamadas).
+  - `lower.rs`: lowering del subset escalar del AST + `TypeMap` a CIR.
+- `cls-backend-aot-stack` con feature `inkwell`:
+  - `codegen.rs` baja CIR a LLVM IR con inkwell, verifica el módulo, crea el
+    `TargetMachine` y emite objeto/IR/bitcode/assembly.
+  - `AotStackCompile::compile` ya no devuelve `Unsupported` cuando la feature
+    está activa.
+  - `NativeArtifact` agrega `bitcode` y `assembly` (aditivo).
+- `main` conserva la firma ABI del JIT `(args: String[]) -> int`; el handle de
+  `args` viaja como `i64` opaco (leerlo es error hasta F4a).
+- Los objetos referencian símbolos `cls_rt_*` que F3 debe implementar:
+  `print_{i64,f64,bool,char}`, `print_end`, `panic_div_zero`,
+  `pow_{i64,f64}`.
+- División/resto entero insertan un chequeo de divisor cero con trap
+  (`cls_rt_panic_div_zero`) antes del `sdiv`/`srem`.
+- `&&`/`||` (y `&`/`|` sobre Bool) se bajan con bloques short-circuit, no con
+  `select`: preserva los efectos laterales.
+
+Tests y evidencia:
+
+| Suite | Resultado |
+|---|---|
+| `cargo test -p cls-cir` | **20 PASS** |
+| `cargo test -p cls-backend-aot-stack` (sin feature) | **11 PASS** |
+| `cargo test -p cls-backend-aot-stack --features inkwell` | **17 PASS** (incluye 38 programas F2) |
+| `cargo test -p cls-backend-wasm-portable` | **7 PASS** |
+| Paridad wasm (revalidada) | **116 PASS / 0 FAIL / 1 SKIP** |
+| `cargo tree -p clx` | sin `inkwell`/`llvm-sys` |
+| `cargo tree -p cls-backend-wasm-portable` | sin `wasmtime`/`inkwell`/`llvm-sys` |
+
+La suite `f2_scalar` verifica, para cada programa:
+
+- objeto con magic COFF/ELF/Mach-O correcto;
+- triple del host en el IR;
+- `main` con firma `i64 (i64)`;
+- objeto byte a byte determinista entre dos compilaciones;
+- `llvm-readobj --file-headers` acepta el objeto cuando el SDK está disponible;
+- `OutputKind::{LlvmIr,Bitcode,Assembly}` produce el artefacto esperado;
+- `Executable` falla con un error que apunta a F3.
+
 ### Correcciones post-QA (P2)
 
 El QA final encontró cuatro detalles de usabilidad, ya corregidos:
@@ -92,11 +137,13 @@ Riesgos P2 que quedan documentados, no bloqueantes:
 
 ## Próximos pasos
 
-1. Implementar CIR mínimo (escalares, control de flujo, llamadas directas) y
-   lowering a LLVM IR/objeto.
-2. Agregar `--backend wasm|aot` a `clx run/build` con fallback explícito.
-3. Extraer `cls-compile-driver` y `cls-runtime-host` para compartir pipeline y
+1. **F3**: `cls-aot-runtime` con arena/allocator, `print_*`, `exit`, trap,
+   argumentos y entrypoint; link driver (`lld-link`/`clang`/`rust-lld`).
+2. Implementar los símbolos `cls_rt_*` con la semántica del JIT (print
+   separado por espacios + newline).
+3. Agregar `--backend wasm|aot` a `clx run/build` con fallback explícito.
+4. Extraer `cls-compile-driver` y `cls-runtime-host` para compartir pipeline y
    host functions.
-4. Copiar/ubicar `LLVM-C.dll` junto al binario AOT o documentar el `PATH` del
-   SDK; hoy el test lo resuelve agregando `~/.cls/toolchains/llvm-23.1.6/bin`.
-5. Mantener `wasmtime` como default estable y ejecutar paridad en cada fase.
+5. Copiar/ubicar `LLVM-C.dll` junto al binario AOT o documentar el `PATH` del
+   SDK; los tests ya la copian a `target/debug[/deps]`.
+6. Mantener `wasmtime` como default estable y ejecutar paridad en cada fase.

@@ -1,0 +1,9 @@
+[package]
+name = "cls-cir"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CLS - representacion intermedia tipada (CIR) para el backend AOT"
+
+[dependencies]
+cls-core = { workspace = true }

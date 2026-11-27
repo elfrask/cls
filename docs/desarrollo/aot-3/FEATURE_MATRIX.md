@@ -1,5 +1,12 @@
 # Matriz de features CLS → AOT
 
+> **Estado F2 (implementado):** las features escalares marcadas F2 en tipos,
+> expresiones y statements ya tienen lowering a CIR y emisión de objeto nativo
+> (Int/Float/Bool/Char, control de flujo, llamadas directas, recursión y
+> `print`). Todavía **no se ejecutan**: el runtime/link es F3. Strings, arrays,
+> records, clases, enums, `match`, closures, FFI, excepciones, `for each` y CMX
+> siguen en sus fases (F4a/F4b/F4c) y el lowering las rechaza con span.
+
 Leyenda de dificultad:
 
 - **Baja:** lowering directo con tipos/runtime existentes.

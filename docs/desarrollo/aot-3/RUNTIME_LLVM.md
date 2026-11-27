@@ -159,6 +159,30 @@ cls_rt_run(program, argc, argv):
 - Desktop: `fs_*`, `http_*`, `os_*`, `path_*`, `process_*`, `time_*`, `random_*`.
 - MCU: hooks (`write`, `now`, `sleep`, `random`) implementados por la board.
 
+#### 2.5.1 Símbolos `cls_rt_*` que ya referencia F2
+
+El codegen F2 emite objetos con estas declaraciones externas. F3 debe
+implementarlas en `cls-aot-runtime` con la **misma semántica que el JIT**:
+
+| Símbolo | Firma | Semántica |
+|---|---|---|
+| `cls_rt_print_i64` | `(i64) -> void` | Imprime el entero |
+| `cls_rt_print_f64` | `(f64) -> void` | Imprime el float |
+| `cls_rt_print_bool` | `(i32) -> void` | Imprime `true`/`false` |
+| `cls_rt_print_char` | `(i32) -> void` | Imprime el byte 0..255 |
+| `cls_rt_print_end` | `() -> void` | Termina la línea y resetea `first_in_line` |
+| `cls_rt_panic_div_zero` | `(i64) -> void` | Trap de división por cero; `span=(line<<32)\|col`; no retorna |
+| `cls_rt_pow_i64` | `(i64, i64) -> i64` | `2 ** 8` entero |
+| `cls_rt_pow_f64` | `(f64, f64) -> f64` | `2.0 ** 8.0` |
+
+`print_*` debe replicar el formato del host WASM: **un espacio entre argumentos
+de una misma llamada** y newline al final (`first_in_line` global por hilo en
+F3; TLS/contexto en la versión final). No imprimir el espacio inicial.
+
+El chequeo de divisor cero lo inserta el lowering antes de `sdiv`/`srem`; F3
+puede convertir `cls_rt_panic_div_zero` en un reporte de error con span y
+`exit(1)` o en una excepción CLS.
+
 ### 2.6 `cls-internals` nativo
 
 `cls-internals/wasm` ya es `#![no_std]` y casi todo el código es portable. Cambios necesarios:

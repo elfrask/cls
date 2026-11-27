@@ -16,6 +16,7 @@ inkwell = ["dep:inkwell", "dep:llvm-sys"]
 [dependencies]
 cls-core = { workspace = true }
 cls-backend-api = { workspace = true }
+cls-cir = { workspace = true }
 cls-toolchain = { workspace = true }
 thiserror = "2"
 
