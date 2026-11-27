@@ -201,6 +201,21 @@ impl BackendCompile for AotStackCompile {
             ));
         }
 
+        // El lowering CIR no necesita LLVM: permite que `clx check --backend=aot`
+        // reporte features fuera de F2 antes de pagar el codegen.
+        if !req.ast.statements.is_empty() {
+            let options = cls_cir::LowerOptions {
+                require_main: req.options.common.require_main,
+                module_name: req.module_name.to_owned(),
+            };
+            if let Err(error) = cls_cir::lower_module(req.ast, req.types, req.target, &options) {
+                diagnostics.push(Diagnostic::error(
+                    &error.message,
+                    error.span.unwrap_or(span),
+                ));
+            }
+        }
+
         diagnostics
     }
 
@@ -229,8 +244,12 @@ mod tests {
     #[cfg(not(feature = "inkwell"))]
     use cls_backend_api::BackendErrorKind;
     use cls_backend_api::{BackendOptions, CodegenTarget, TypeMap};
+    use cls_core::config::types::TypesConfig;
     use cls_core::error::Span;
     use cls_core::frontend::ast::{Module, Target};
+    use cls_core::frontend::builtins::inject_builtins;
+    use cls_core::frontend::{Lexer, Parser};
+    use cls_core::middleware::TypeChecker;
     use cls_toolchain::DetectionSource;
 
     struct Fixture {
@@ -338,6 +357,43 @@ mod tests {
         assert_eq!(diagnostics.len(), 1, "{diagnostics:#?}");
         assert!(diagnostics[0].message.contains("nativo"));
         assert!(diagnostics[0].message.contains("wasm-portable"));
+    }
+
+    fn typecheck(source: &str) -> (Module, TypeMap) {
+        let tokens = Lexer::new(source).tokenize().expect("lexer");
+        let mut module = Parser::new(tokens).parse().expect("parser");
+        inject_builtins(&mut module);
+        let config = TypesConfig {
+            check: true,
+            strict: true,
+            no_implicit_any: true,
+            null_safety: true,
+        };
+        let mut checker = TypeChecker::new(config);
+        checker.register_host_intrinsics(&[]);
+        checker.check(&module).expect("typeck");
+        (module, checker.type_map().clone())
+    }
+
+    #[test]
+    fn validate_reports_unsupported_features_without_llvm() {
+        let (ast, types) =
+            typecheck("function main(args: String[]) -> int { var s = \"hola\"; return 0; };");
+        let fixture = Fixture {
+            ast,
+            types,
+            target: Target::host(),
+            codegen: native_target(),
+            options: BackendOptions::aot(),
+        };
+        let backend = backend(Some(fake_installation(true, true)), false);
+        let diagnostics = backend.validate(&fixture.request());
+        assert!(
+            diagnostics
+                .iter()
+                .any(|diagnostic| diagnostic.message.contains("string")),
+            "{diagnostics:#?}"
+        );
     }
 
     #[test]

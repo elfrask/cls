@@ -80,8 +80,8 @@ Tests y evidencia:
 | Suite | Resultado |
 |---|---|
 | `cargo test -p cls-cir` | **20 PASS** |
-| `cargo test -p cls-backend-aot-stack` (sin feature) | **11 PASS** |
-| `cargo test -p cls-backend-aot-stack --features inkwell` | **17 PASS** (incluye 38 programas F2) |
+| `cargo test -p cls-backend-aot-stack` (sin feature) | **12 PASS** |
+| `cargo test -p cls-backend-aot-stack --features inkwell` | **18 PASS** (incluye 38 programas F2) |
 | `cargo test -p cls-backend-wasm-portable` | **7 PASS** |
 | Paridad wasm (revalidada) | **116 PASS / 0 FAIL / 1 SKIP** |
 | `cargo tree -p clx` | sin `inkwell`/`llvm-sys` |

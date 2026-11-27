@@ -18,7 +18,7 @@ Con `--features wasmi-runtime`:
 
 > El total era 160 antes de F1; el test nuevo de `clx setup` suma 1. Los crates
 > AOT agregan tests propios: `cls-toolchain` 37, `cls-backend-api` 2,
-> `cls-backend-wasm-portable` 7, `cls-cir` 20 y `cls-backend-aot-stack` 11
+> `cls-backend-wasm-portable` 7, `cls-cir` 20 y `cls-backend-aot-stack` 12
 > (sin feature) + 6 de F2 + 1 de inkwell (con `--features inkwell`).
 >
 > F2 agrega `tests/f2_scalar.rs`: 38 programas escalares, objeto determinista,
