@@ -1,14 +1,15 @@
-//! Emite un objeto/IR/bitcode/asm AOT desde un archivo `.clsx` (F2).
+//! Emite un objeto/IR/bitcode/asm/ejecutable AOT desde un archivo `.clsx`.
 //!
 //! Requiere `--features inkwell`. Uso:
 //!
 //! ```text
 //! cargo run -p cls-backend-aot-stack --features inkwell \
-//!   --example emit_object -- programa.clsx --emit obj -o programa.o
+//!   --example emit_object -- programa.clsx --emit exe -o programa
 //! ```
 //!
-//! `--emit` acepta `obj` (default), `ll`, `bc` y `asm`. Si no se pasa `-o`,
-//! escribe `<stem>.<ext>` junto al fuente (o imprime a stdout para `ll`).
+//! `--emit` acepta `obj` (default), `ll`, `bc`, `asm` y `exe` (F3). Si no se
+//! pasa `-o`, escribe `<stem>.<ext>` junto al fuente (o imprime a stdout para
+//! `ll`). Para `exe` hace falta `cargo build -p cls-aot-runtime`.
 
 use std::path::{Path, PathBuf};
 
@@ -41,7 +42,7 @@ fn run() -> Result<(), String> {
                 output = Some(PathBuf::from(args.next().ok_or("`-o` requiere un path")?));
             }
             "--emit" => {
-                emit = args.next().ok_or("`--emit` requiere obj|ll|bc|asm")?;
+                emit = args.next().ok_or("`--emit` requiere obj|ll|bc|asm|exe")?;
             }
             "-h" | "--help" => {
                 print_help();
@@ -99,7 +100,8 @@ fn run() -> Result<(), String> {
         "ll" => OutputKind::LlvmIr,
         "bc" => OutputKind::Bitcode,
         "asm" => OutputKind::Assembly,
-        other => return Err(format!("--emit desconocido '{other}' (obj|ll|bc|asm)")),
+        "exe" => OutputKind::Executable,
+        other => return Err(format!("--emit desconocido '{other}' (obj|ll|bc|asm|exe)")),
     };
 
     let request = BackendRequest {
@@ -159,6 +161,16 @@ fn run() -> Result<(), String> {
                 .map_err(|error| format!("no se pudo escribir '{}': {error}", path.display()))?;
             eprintln!("asm: {}", path.display());
         }
+        "exe" => {
+            let path = output.unwrap_or_else(|| default_output(&input, exe_ext()));
+            let bytes = native
+                .executable
+                .as_deref()
+                .ok_or("el backend no devolvió un ejecutable")?;
+            std::fs::write(&path, bytes)
+                .map_err(|error| format!("no se pudo escribir '{}': {error}", path.display()))?;
+            eprintln!("ejecutable: {} ({} bytes)", path.display(), bytes.len());
+        }
         _ => {
             let path = output.unwrap_or_else(|| default_output(&input, object_ext()));
             std::fs::write(&path, &native.object)
@@ -185,6 +197,14 @@ fn object_ext() -> &'static str {
         "obj"
     } else {
         "o"
+    }
+}
+
+fn exe_ext() -> &'static str {
+    if cfg!(target_os = "windows") {
+        "exe"
+    } else {
+        "bin"
     }
 }
 
@@ -215,9 +235,10 @@ fn fnv1a(bytes: &[u8]) -> u64 {
 
 fn print_help() {
     println!(
-        "Uso: emit_object <archivo.clsx> [--emit obj|ll|bc|asm] [-o salida]\n\
+        "Uso: emit_object <archivo.clsx> [--emit obj|ll|bc|asm|exe] [-o salida]\n\
          \n\
-         Compila el subset escalar de CLS a un objeto nativo con LLVM/inkwell.\n\
-         Requiere `--features inkwell` y un SDK LLVM detectado por build.rs."
+         Compila el subset escalar de CLS a un objeto/ejecutable nativo con\n\
+         LLVM/inkwell. Requiere `--features inkwell`, un SDK LLVM detectado por\n\
+         build.rs y, para `exe`, `cargo build -p cls-aot-runtime`."
     );
 }

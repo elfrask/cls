@@ -8,11 +8,18 @@ license.workspace = true
 name = "clx"
 path = "src/main.rs"
 
+[features]
+default = []
+# Habilita el codegen LLVM (inkwell) para `clx run/build --backend aot`.
+# El build por defecto sigue siendo portable y no enlaza LLVM.
+aot = ["cls-backend-aot-stack/inkwell"]
+
 [dependencies]
 cls-core = { workspace = true, features = ["wasm-backend"] }
 cls-runtime = { workspace = true }
 cls-jit = { workspace = true, features = ["wasmi-runtime"] }
 cls-toolchain = { workspace = true }
+cls-backend-api = { workspace = true }
 cls-backend-aot-stack = { workspace = true }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

@@ -159,29 +159,48 @@ cls_rt_run(program, argc, argv):
 - Desktop: `fs_*`, `http_*`, `os_*`, `path_*`, `process_*`, `time_*`, `random_*`.
 - MCU: hooks (`write`, `now`, `sleep`, `random`) implementados por la board.
 
-#### 2.5.1 Símbolos `cls_rt_*` que ya referencia F2
+#### 2.5.1 Símbolos `cls_rt_*` implementados en F3
 
-El codegen F2 emite objetos con estas declaraciones externas. F3 debe
-implementarlas en `cls-aot-runtime` con la **misma semántica que el JIT**:
+`cls-aot-runtime` implementa estas declaraciones externas con la **misma
+semántica que el JIT**:
 
 | Símbolo | Firma | Semántica |
 |---|---|---|
 | `cls_rt_print_i64` | `(i64) -> void` | Imprime el entero |
-| `cls_rt_print_f64` | `(f64) -> void` | Imprime el float |
+| `cls_rt_print_f64` | `(f64) -> void` | `Display` de Rust (igual que el JIT) |
 | `cls_rt_print_bool` | `(i32) -> void` | Imprime `true`/`false` |
-| `cls_rt_print_char` | `(i32) -> void` | Imprime el byte 0..255 |
+| `cls_rt_print_char` | `(i32) -> void` | Imprime el byte 0..255 (UTF-8 lossy) |
 | `cls_rt_print_end` | `() -> void` | Termina la línea y resetea `first_in_line` |
-| `cls_rt_panic_div_zero` | `(i64) -> void` | Trap de división por cero; `span=(line<<32)\|col`; no retorna |
-| `cls_rt_pow_i64` | `(i64, i64) -> i64` | `2 ** 8` entero |
-| `cls_rt_pow_f64` | `(f64, f64) -> f64` | `2.0 ** 8.0` |
+| `cls_rt_panic_div_zero` | `(i64) -> !` | Trap de división por cero; `span=(line<<32)\|col`; no retorna |
+| `cls_rt_panic_div_overflow` | `(i64) -> !` | Trap de `INT64_MIN / -1`; no retorna |
+| `cls_rt_pow_i64` | `(i64, i64) -> i64` | `libm::pow` + cast saturante (igual que `__intr_pow_num`) |
+| `cls_rt_pow_f64` | `(f64, f64) -> f64` | `libm::pow` |
+| `cls_rt_exit` | `(i64) -> !` | Termina el proceso |
+| `cls_rt_run` | `(fn(i64)->i64) -> i32` | Ejecuta el entry con args opacos |
 
-`print_*` debe replicar el formato del host WASM: **un espacio entre argumentos
-de una misma llamada** y newline al final (`first_in_line` global por hilo en
-F3; TLS/contexto en la versión final). No imprimir el espacio inicial.
+`print_*` replica el formato del host WASM: **un espacio entre argumentos de una
+misma llamada** y newline al final. No imprime el espacio inicial. F3 usa un
+`AtomicBool` global (single-thread); el TLS/contexto por hilo llega con la API
+de embeddings.
 
-El chequeo de divisor cero lo inserta el lowering antes de `sdiv`/`srem`; F3
-puede convertir `cls_rt_panic_div_zero` en un reporte de error con span y
-`exit(1)` o en una excepción CLS.
+El chequeo de divisor cero y el de `INT64_MIN / -1` los inserta el lowering
+antes de `sdiv`/`srem`. `INT64_MIN % -1` se resuelve a `0` sin ejecutar `srem`
+(UB en LLVM). Los traps escriben a stderr `[Runtime Error] ... (line:col)` y
+salen con código 1.
+
+#### 2.5.2 Entrypoint y link (F3)
+
+El codegen renombra el `main` CLS a `cls_entry` al emitir `OutputKind::Executable`
+(el símbolo `main` lo define la CRT). El runtime define el `main` C, llama
+`cls_entry(0)` y devuelve el código. En F4a el handle `0` se reemplaza por un
+`Array<String>` real sin cambiar la firma.
+
+El link driver usa `clang` (toolchain LLVM, `AotOptions::linker` o `PATH`) y
+busca el runtime en `AotOptions::runtime_lib`, `CLS_AOT_RUNTIME_LIB`, junto al
+ejecutable y en `target/{debug,release}`. En Windows agrega las DLL import libs
+que necesita la staticlib de Rust (`ws2_32`, `synchronization`, `ntdll`,
+`userenv`, `advapi32`, `bcrypt`, `dbghelp`); en Linux usa `-no-pie` y
+`pthread/dl/m/rt/util/gcc_s`.
 
 ### 2.6 `cls-internals` nativo
 

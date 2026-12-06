@@ -8,6 +8,7 @@ members = [
     "cls-backend-api",
     "cls-backend-wasm-portable",
     "cls-backend-aot-stack",
+    "cls-aot-runtime",
     "cls-cir",
     "cls-toolchain",
     "nodos/clx",

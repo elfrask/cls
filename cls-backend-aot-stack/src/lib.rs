@@ -1,13 +1,15 @@
 //! Backend AOT nativo de CLS sobre LLVM.
 //!
 //! Este crate implementa el contrato [`BackendCompile`] para
-//! [`BackendId::AotStack`]. La F2 cubre el **subset escalar**:
+//! [`BackendId::AotStack`]. F2 cubre el **subset escalar** y F3 agrega la
+//! ejecución nativa:
 //!
 //! * detección del toolchain LLVM vía [`cls_toolchain`];
 //! * estado accionable ([`AotStatus`]) y validación previa ([`BackendCompile::validate`]);
 //! * lowering AST tipado → CIR ([`cls_cir`]);
 //! * codegen CIR → LLVM IR → objeto nativo con inkwell (feature `inkwell`);
-//! * salidas `Object`, `LlvmIr`, `Bitcode` y `Assembly` (la ejecutable llega en F3).
+//! * link con [`link`] + `cls-aot-runtime` → `OutputKind::Executable`;
+//! * salidas `Object`, `LlvmIr`, `Bitcode`, `Assembly` y `Executable`.
 //!
 //! Sin la feature `inkwell`, [`BackendCompile::compile`] devuelve un error
 //! accionable: el build portable no enlaza LLVM.
@@ -39,6 +41,7 @@ use cls_toolchain::LlvmInstallation;
 
 #[cfg(feature = "inkwell")]
 mod codegen;
+pub mod link;
 
 /// Estado consolidado del stack LLVM disponible para AOT.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -230,7 +233,7 @@ impl BackendCompile for AotStackCompile {
             let _ = req;
             Err(BackendError::unsupported(
                 BackendId::AotStack,
-                "AOT F2 requiere compilar con `--features inkwell` y un SDK LLVM; \
+                "AOT requiere compilar con `--features inkwell` y un SDK LLVM; \
                  el build portable no enlaza LLVM",
                 None,
             ))

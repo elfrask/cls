@@ -9,20 +9,26 @@ Con `--features wasmi-runtime`:
 | Crate | Tests | Resultado |
 |---|---:|---|
 | `cls-core` | 76 | PASS |
-| `clx` | 12 (10 unit + 2 LSP) | PASS |
+| `clx` | 15 (13 unit + 2 LSP) | PASS |
 | `cls-runtime` | 30 | PASS |
 | `cls-internals` | 21 | PASS |
 | `clxb` | 5 | PASS |
 | `cls-jit` | 17 | PASS |
-| **Total** | **161** | **0 FAIL** |
+| **Total** | **164** | **0 FAIL** |
 
-> El total era 160 antes de F1; el test nuevo de `clx setup` suma 1. Los crates
-> AOT agregan tests propios: `cls-toolchain` 37, `cls-backend-api` 2,
-> `cls-backend-wasm-portable` 7, `cls-cir` 20 y `cls-backend-aot-stack` 12
-> (sin feature) + 6 de F2 + 1 de inkwell (con `--features inkwell`).
+> El total era 160 antes de F1; `clx setup` suma 1 y los 3 tests de
+> `--backend` suman 3 (164). Los crates AOT agregan tests propios:
+> `cls-toolchain` 37, `cls-backend-api` 2, `cls-backend-wasm-portable` 7,
+> `cls-aot-runtime` 3, `cls-cir` 21 y `cls-backend-aot-stack` 15 (sin feature)
+> / 23 + 1 ignored (con `--features inkwell`).
 >
-> F2 agrega `tests/f2_scalar.rs`: 38 programas escalares, objeto determinista,
+> F2 agrega `tests/f2_scalar.rs`: 37 programas escalares, objeto determinista,
 > triple correcto, `llvm-readobj` y salidas IR/bitcode/assembly.
+>
+> F3 agrega `tests/f3_execute.rs`: 44 programas ejecutados nativos (37 de F2 +
+> 7 de formato/pow/división signed/resto overflow), traps, símbolo `cls_entry`,
+> ausencia de wasmtime/cranelift y benchmark de arranque p50/p95. El runtime se
+> compila on-demand con `cargo build -p cls-aot-runtime`.
 
 Comandos:
 
@@ -74,7 +80,7 @@ El runner `examples/test/benchmark-langs/runner-bench.ps1:3-5` apunta a una ruta
 |---|---|---|---|---|
 | CIR | Lowering, tipos, spans, CFG, locales | `cls-cir/tests`, `cls-backend-aot-stack/tests/ir_*` | `cargo test` | Cada nodo soportado; verificador rechaza IR malformado; sin panic |
 | Objeto | IR válido, triple, símbolos, relocs | `cls-backend-aot-stack/tests/object_*` | `module.verify()`, `object`, `llvm-readobj` | 30 programas escalares; objeto válido/determinista |
-| Ejecución | Link y run nativo | `cls-aot-runtime/tests` | `assert_cmd`/`Command` | 30 programas en 3 OS; stdout/exit; sin wasmtime |
+| Ejecución | Link y run nativo | `cls-backend-aot-stack/tests/f3_execute.rs` + `cls-aot-runtime` | `Command` | 44 programas; stdout/exit; sin wasmtime |
 | Paridad | JIT vs AOT vs `.expect` | `examples/test/aot-parity/` | runner propio | 100% no-network; mismos errores/spans/frames |
 | FFI | Escalares, strings, `CRecord`, `CArray`, `CStruct`, 16 args, floats | `units/ffi-*`, `jit-examples/ffi-*` | paridad + `run-jit.ps1` | Todo pasa en ambos; DLL/símbolo ausente da error con trace |
 | CMX | Render, props, children, spread, componentes | `units/b8-cmx`, `cmx-*`, `examples/cmx-templates` | paridad + snapshots | Salida idéntica |

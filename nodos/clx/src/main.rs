@@ -1,5 +1,6 @@
 //! clx - CLS Toolchain
 //! CLI de desarrollo para el lenguaje CLS.
+mod aot;
 mod modules;
 mod lsp;
 mod lsp_index;
@@ -112,6 +113,7 @@ fn print_help() {
     println!();
     println!("Desarrollo:");
     println!("  run [archivo] [-- args]     Ejecutar con el JIT (default; usa 'entry' de cls.json si no se da archivo)");
+    println!("    --backend wasm|aot        Motor de ejecución (aot requiere build --features aot)");
     println!("    --ast-walker              Ejecutar con el tree-walker DEPRECADO (solo referencia)");
     println!("  check [archivo|dir]         Type checking (escanea directorio si no se da archivo)");
     println!("  test [archivos|globs]       Ejecutar tests ('testEntry' de cls.json; globs permitidos)");
@@ -120,6 +122,7 @@ fn print_help() {
     println!();
     println!("Compilación:");
     println!("  build [archivo] -o <out>    Empaquetar a .clsapp (usa 'entry' de cls.json)");
+    println!("    --backend wasm|aot        wasm: .clsapp; aot: ejecutable nativo");
     println!();
     println!("Toolchain nativo (AOT):");
     println!("  setup llvm                 Detectar LLVM (Windows/Linux/macOS)");

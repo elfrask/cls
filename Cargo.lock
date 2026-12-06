@@ -191,6 +191,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "cls-aot-runtime"
+version = "2.0.0"
+dependencies = [
+ "libm",
+]
+
+[[package]]
 name = "cls-backend-aot-stack"
 version = "2.0.0"
 dependencies = [
@@ -291,6 +298,7 @@ name = "clx"
 version = "2.0.0"
 dependencies = [
  "cls-backend-aot-stack",
+ "cls-backend-api",
  "cls-core",
  "cls-jit",
  "cls-runtime",

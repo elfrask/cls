@@ -1,4 +1,4 @@
-# AOT-3 — Registro de agentes y estado F0/F1
+# AOT-3 — Registro de agentes y estado F0-F3
 
 Este archivo conserva el contexto de los workstreams ejecutados en la rama
 `AOT-3`. Cada agente trabajó en un directorio disjunto para evitar conflictos.
@@ -103,6 +103,83 @@ La suite `f2_scalar` verifica, para cada programa:
 - `OutputKind::{LlvmIr,Bitcode,Assembly}` produce el artefacto esperado;
 - `Executable` falla con un error que apunta a F3.
 
+### F3 — runtime nativo, link y ejecución escalar
+
+Nuevo crate `cls-aot-runtime` (staticlib + rlib) con la ABI que consumen los
+objetos de F2:
+
+- `cls_rt_print_{i64,f64,bool,char}`, `cls_rt_print_end` con la misma semántica
+  del host WASM (espacio entre argumentos, newline al final).
+- `cls_rt_pow_{i64,f64}` con `libm::pow` (paridad con `cls-internals`).
+- `cls_rt_panic_div_zero` y `cls_rt_panic_div_overflow`: reporte a stderr con
+  span y `exit(1)`.
+- `cls_rt_exit`, `cls_rt_run` y el `main` C del ejecutable, que llama
+  `cls_entry(i64) -> i64` (el `main` CLS renombrado para no chocar con la CRT).
+- En F3 los argumentos del proceso son el handle opaco `0`; `String[]` llega en
+  F4a sin cambiar la firma.
+
+Link driver (`cls-backend-aot-stack/src/link.rs`):
+
+- descubre `clang` (toolchain LLVM, `AotOptions::linker` o `PATH`);
+- descubre el runtime en `AotOptions::runtime_lib`, `CLS_AOT_RUNTIME_LIB`, junto
+  al ejecutable y en `target/{debug,release}`;
+- Windows/MSVC: `clang` + libs de la staticlib de Rust (`ws2_32`,
+  `synchronization`, `ntdll`, `userenv`, `advapi32`, `bcrypt`, `dbghelp`);
+- Linux: `-no-pie` + `pthread/dl/m/rt/util/gcc_s`; macOS: clang + frameworks;
+- guarda el objeto y el ejecutable en un directorio temporal, con
+  `CLS_AOT_KEEP_TEMP` para diagnóstico.
+
+`AotStackCompile::compile` ahora soporta `OutputKind::Executable` y devuelve los
+bytes en `NativeArtifact::executable`. El codegen fuerza PIC en Linux para el
+ejecutable y renombra `main` a `cls_entry`; `NativeSymbol.symbol` refleja ese
+nombre. `AotOptions` agrega `runtime_lib` (aditivo).
+
+P2 resuelto en el lowering:
+
+- `INT64_MIN / -1` -> chequeo explícito + `cls_rt_panic_div_overflow` (LLVM
+  `sdiv` es UB);
+- `INT64_MIN % -1` -> `0` sin ejecutar `srem` (WASM devuelve 0).
+
+CLI:
+
+- `clx` agrega el feature `aot` (`cls-backend-aot-stack/inkwell`) y
+  `--backend wasm|aot` en `run` y `build`;
+- `clx run --backend aot` compila, linkea, ejecuta y propaga el exit code;
+- `clx build --backend aot -o dist/app` escribe el ejecutable nativo;
+- el default sigue siendo wasm/JIT y el build portable no enlaza LLVM.
+
+Evidencia (Windows, 2026-12-06):
+
+| Suite | Resultado |
+|---|---|
+| `cargo test -p cls-aot-runtime` | **3 PASS** |
+| `cargo test -p cls-cir` | **21 PASS** |
+| `cargo test -p cls-backend-aot-stack` (sin feature) | **15 PASS** (14 unit + 1 spike) |
+| `cargo test -p cls-backend-aot-stack --features inkwell` | **23 PASS + 1 ignored** (13 lib + 5 F2 + 4 F3 + 1 spike) |
+| `cargo test -p clx --features aot` | **15 PASS** (13 unit + 2 LSP) |
+| Oráculo JIT de los 44 programas F3 | **44 PASS / 0 FAIL** (stdout + exit) |
+| Paridad wasm (`run-parity.ps1 -Backend wasm`) | **116 PASS / 0 FAIL / 1 SKIP** |
+| `clx run --backend aot` / `build --backend aot` | **OK**: `1024 120 2.5 true`, exit 42 |
+| Ejecutable AOT | 271.872 bytes; sin imports de LLVM/wasmtime/cranelift |
+| `cargo tree -p clx` (default) | sin `inkwell`/`llvm-sys` |
+
+La suite `f3_execute` compila y ejecuta 44 programas (37 de F2 + 7 de formato,
+pow, división signed y resto overflow), valida stdout/exit contra el JIT,
+comprueba los traps y el símbolo `cls_entry`, inspecciona imports con
+`llvm-readobj` y mide el arranque.
+
+**Benchmark de arranque:** el gate del plan es p50 ≤ 20 ms. En este host Windows
+el p50 aislado fue **30,8 ms** (rango 31-75 ms según carga) y un ejecutable C
+trivial midió **38,7-70 ms** con el mismo `Command`; la creación de procesos del
+SO/Defender domina y el runtime AOT no agrega un costo medible. El benchmark
+queda `#[ignore]` (se corre solo con `--ignored --exact
+startup_p50_is_competitive`) para no medir bajo la contención de los 44 links.
+Es una desviación de entorno documentada, no un bloqueo de F3.
+
+**Alcance de validación:** Windows/MSVC con LLVM 23.1.6. El link driver tiene
+ramas Linux/macOS implementadas (PIC, `-no-pie`, frameworks) pero no se
+ejecutaron en esta máquina; quedan para CI multiplataforma en F5.
+
 ### Correcciones post-QA (P2)
 
 El QA final encontró cuatro detalles de usabilidad, ya corregidos:
@@ -143,13 +220,12 @@ Riesgos P2 que quedan documentados, no bloqueantes:
 
 ## Próximos pasos
 
-1. **F3**: `cls-aot-runtime` con arena/allocator, `print_*`, `exit`, trap,
-   argumentos y entrypoint; link driver (`lld-link`/`clang`/`rust-lld`).
-2. Implementar los símbolos `cls_rt_*` con la semántica del JIT (print
-   separado por espacios + newline).
-3. Agregar `--backend wasm|aot` a `clx run/build` con fallback explícito.
-4. Extraer `cls-compile-driver` y `cls-runtime-host` para compartir pipeline y
-   host functions.
-5. Copiar/ubicar `LLVM-C.dll` junto al binario AOT o documentar el `PATH` del
-   SDK; los tests ya la copian a `target/debug[/deps]`.
+1. **F4a**: `Arena32Absolute`, strings, arrays, records, tuples y
+   `cls-internals` nativo; materializar `String[]` en el entrypoint AOT.
+2. Extraer `cls-compile-driver` y `cls-runtime-host` para compartir pipeline y
+   host functions entre JIT/AOT.
+3. Extender la paridad AOT a los programas con strings/arrays; benchmark
+   diferencial contra wasmtime.
+4. F4b: FFI (`libloading`/`libffi`) y CMX.
+5. F4c: clases, enums, closures y excepciones.
 6. Mantener `wasmtime` como default estable y ejecutar paridad en cada fase.

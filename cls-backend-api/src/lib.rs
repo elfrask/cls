@@ -155,6 +155,10 @@ pub struct AotOptions {
     pub linker: Option<String>,
     pub linker_script: Option<String>,
     pub sysroot: Option<String>,
+    /// Ruta al runtime nativo (`cls_aot_runtime.lib`/`libcls_aot_runtime.a`).
+    /// Si es `None`, el link driver busca `CLS_AOT_RUNTIME_LIB`, junto al
+    /// ejecutable y en `target/{debug,release}`.
+    pub runtime_lib: Option<String>,
 }
 
 impl Default for AotOptions {
@@ -165,6 +169,7 @@ impl Default for AotOptions {
             linker: None,
             linker_script: None,
             sysroot: None,
+            runtime_lib: None,
         }
     }
 }
@@ -284,6 +289,9 @@ pub struct NativeArtifact {
     pub bitcode: Option<Vec<u8>>,
     /// Ensamblador nativo si `OutputKind::Assembly`.
     pub assembly: Option<String>,
+    /// Ejecutable ya enlazado (objeto + `cls-aot-runtime`) si
+    /// `OutputKind::Executable` (F3).
+    pub executable: Option<Vec<u8>>,
     pub symbols: Vec<NativeSymbol>,
     pub has_debug_info: bool,
 }

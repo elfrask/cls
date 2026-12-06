@@ -4,7 +4,7 @@
 //! La emisión usa la API C (`LLVM-C.dll`/`libLLVM`) y no requiere `llvm-config`
 //! en runtime: el enlace lo resuelve `build.rs`.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::sync::Once;
 
 use inkwell::basic_block::BasicBlock;
@@ -28,6 +28,7 @@ use cls_cir::{
     ValueId,
 };
 
+use crate::link::{self, LinkRequest};
 use crate::AotStackCompile;
 
 static INIT_TARGETS: Once = Once::new();
@@ -106,6 +107,7 @@ fn emit_with_inkwell(
 ) -> Result<CompileArtifact, BackendError> {
     init_targets();
 
+    let output = req.options.common.output;
     let context = Context::create();
     let module = context.create_module(&cir.name);
     let builder = context.create_builder();
@@ -122,6 +124,14 @@ fn emit_with_inkwell(
     })?;
 
     let (reloc, code_model) = aot_options(req);
+    // Un ejecutable en Linux se enlaza como PIE por default; si el objeto no
+    // es PIC, el linker falla por relocaciones absolutas. Forzamos PIC sólo
+    // para Executable (los objetos F2 conservan el reloc pedido).
+    let reloc = if output == OutputKind::Executable && !cfg!(windows) {
+        LlvmRelocMode::PIC
+    } else {
+        reloc
+    };
     let target_machine = target
         .create_target_machine(
             &triple,
@@ -146,22 +156,27 @@ fn emit_with_inkwell(
     module.set_data_layout(&target_data.get_data_layout());
 
     let mut functions = HashMap::new();
+    let mut declared = HashSet::new();
     for external in &cir.externs {
         let ty = function_type(&context, &external.params, external.ret);
         let value = module.add_function(&external.name, ty, None);
+        declared.insert(external.name.clone());
         functions.insert(external.name.clone(), value);
     }
     for function in &cir.functions {
         let params: Vec<Ty> = function.params.iter().map(|param| param.ty).collect();
         let ty = function_type(&context, &params, function.ret);
-        let value = module.add_function(&function.name, ty, None);
-        if functions.insert(function.name.clone(), value).is_some() {
+        let symbol = function_symbol(&function.name, output);
+        let value = module.add_function(&symbol, ty, None);
+        if !declared.insert(symbol.clone()) {
             return Err(BackendError::codegen(
                 BackendId::AotStack,
-                format!("símbolo duplicado '{}'", function.name),
+                format!("símbolo duplicado '{symbol}'"),
                 Some(function.span),
             ));
         }
+        // Las llamadas CIR usan el nombre lógico, no el símbolo renombrado.
+        functions.insert(function.name.clone(), value);
     }
 
     for function in &cir.functions {
@@ -175,15 +190,6 @@ fn emit_with_inkwell(
         return Err(BackendError::codegen(
             BackendId::AotStack,
             format!("LLVM rechazó el módulo: {error}"),
-            Some(req.ast.span),
-        ));
-    }
-
-    let output = req.options.common.output;
-    if output == OutputKind::Executable {
-        return Err(BackendError::unsupported(
-            BackendId::AotStack,
-            "la salida Executable requiere linkeo (F3); usá OutputKind::Object",
             Some(req.ast.span),
         ));
     }
@@ -227,9 +233,32 @@ fn emit_with_inkwell(
         None
     };
 
+    let executable = if output == OutputKind::Executable {
+        let BackendSpecific::Aot(aot) = &req.options.specific else {
+            unreachable!("BackendSpecific::Aot validado al inicio")
+        };
+        let linked = link::link_executable(&LinkRequest {
+            object: &object,
+            triple: triple_text,
+            output_name: &cir.name,
+            options: aot,
+            toolchain: backend.toolchain.as_ref(),
+        })
+        .map_err(|message| {
+            BackendError::codegen(
+                BackendId::AotStack,
+                format!("no se pudo enlazar el ejecutable AOT: {message}"),
+                Some(req.ast.span),
+            )
+        })?;
+        Some(linked)
+    } else {
+        None
+    };
+
     let object_format = object_format(triple_text);
     let backend_hash = backend_hash(&object, triple_text, backend.llvm_version(), &cir.name);
-    let symbols = native_symbols(cir);
+    let symbols = native_symbols(cir, output);
     let exports = export_signatures(cir);
     let needs = cir
         .externs
@@ -255,6 +284,7 @@ fn emit_with_inkwell(
             ir,
             bitcode,
             assembly,
+            executable,
             symbols,
             // La información de debug (DWARF/CodeView) queda para F4/F5.
             has_debug_info: false,
@@ -760,13 +790,26 @@ fn object_format(triple: &str) -> ObjectFormat {
     }
 }
 
-fn native_symbols(module: &CirModule) -> Vec<NativeSymbol> {
+/// Símbolo físico de una función CIR.
+///
+/// En un ejecutable, el `main` CLS no puede llamarse `main`: ese símbolo lo
+/// define el runtime C (CRT). Se emite como `cls_entry` y el runtime lo llama
+/// con la misma ABI `i64 (i64)`.
+fn function_symbol(name: &str, output: OutputKind) -> String {
+    if output == OutputKind::Executable && name == "main" {
+        "cls_entry".to_owned()
+    } else {
+        name.to_owned()
+    }
+}
+
+fn native_symbols(module: &CirModule, output: OutputKind) -> Vec<NativeSymbol> {
     module
         .functions
         .iter()
         .map(|function| NativeSymbol {
             export_name: function.name.clone(),
-            symbol: function.name.clone(),
+            symbol: function_symbol(&function.name, output),
             kind: if function.name == "main" {
                 SymbolKind::Entry
             } else {

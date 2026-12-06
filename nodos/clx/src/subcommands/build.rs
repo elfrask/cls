@@ -9,10 +9,16 @@ use cls_core::frontend::ast::Module as ClsModule;
 pub fn execute(args: &[String]) -> i32 {
     let config = load_config();
 
-    let entry = args
-        .iter()
-        .find(|a| !a.starts_with("-"))
-        .map(|s| s.as_str())
+    let (backend, cleaned) = match crate::subcommands::run::parse_backend(args) {
+        Ok(result) => result,
+        Err(message) => {
+            eprintln!("{message}");
+            return 2;
+        }
+    };
+    let args = cleaned.as_slice();
+
+    let entry = entry_positional(args)
         .or_else(|| {
             config.as_ref().and_then(|c| {
                 let e = &c.entry;
@@ -24,18 +30,27 @@ pub fn execute(args: &[String]) -> i32 {
             })
         })
         .unwrap_or_else(|| {
-            eprintln!("Uso: clx build <archivo> -o <salida>");
+            eprintln!("Uso: clx build <archivo> -o <salida> [--backend wasm|aot]");
             eprintln!("  (o ejecuta desde un proyecto con cls.json que tenga 'entry')");
             std::process::exit(1);
         })
         .to_string();
 
-    let out = args
+    let out_arg = args
         .iter()
         .position(|a| a == "-o" || a == "--out")
         .and_then(|i| args.get(i + 1))
-        .map(|s| s.as_str())
-        .unwrap_or("dist/app.clsapp");
+        .map(|s| s.as_str());
+
+    if matches!(backend, crate::subcommands::run::Backend::Aot) {
+        let output = out_arg.unwrap_or("dist/app");
+        let target = target_from(args);
+        let extra_paths =
+            crate::subcommands::run::collect_extra_paths(&entry, config.as_ref(), args);
+        return crate::aot::build(&entry, output, target.as_deref(), extra_paths);
+    }
+
+    let out = out_arg.unwrap_or("dist/app.clsapp");
 
     let source = match fs::read_to_string(&entry) {
         Ok(s) => s,
@@ -288,6 +303,34 @@ fn collect_native_assets(
         }
     }
     Ok(())
+}
+
+/// Primer argumento posicional, ignorando valores de opciones.
+fn entry_positional(args: &[String]) -> Option<&str> {
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "-o" | "--out" | "--target" | "-t" | "--add-path-module" => i += 2,
+            value if value.starts_with('-') => i += 1,
+            value => return Some(value),
+        }
+    }
+    None
+}
+
+/// `--target <tripla>` / `--target=<tripla>`.
+fn target_from(args: &[String]) -> Option<String> {
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--target" || args[i] == "-t" {
+            return args.get(i + 1).cloned();
+        }
+        if let Some(value) = args[i].strip_prefix("--target=") {
+            return Some(value.to_owned());
+        }
+        i += 1;
+    }
+    None
 }
 
 fn load_config() -> Option<ModuleManifest> {

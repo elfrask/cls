@@ -9,24 +9,38 @@ use std::path::Path;
 
 pub fn execute(args: &[String]) -> i32 {
     // Help manual del subcomando
-    if args.iter().take_while(|a| *a != "--").any(|a| a == "-h" || a == "--help") {
+    if args
+        .iter()
+        .take_while(|a| *a != "--")
+        .any(|a| a == "-h" || a == "--help")
+    {
         print_help();
         return 0;
     }
 
     // Separar args de la app (todo después de --)
-    let app_args: Vec<String> = args.iter()
+    let app_args: Vec<String> = args
+        .iter()
         .skip_while(|a| *a != "--")
         .skip(1)
         .map(|s| s.to_string())
         .collect();
+
+    // `--backend wasm|aot` (default: wasm). Se quita de los args del entry.
+    let (backend, cleaned) = match parse_backend(args) {
+        Ok(result) => result,
+        Err(message) => {
+            eprintln!("{message}");
+            return 2;
+        }
+    };
 
     // Entry: ignorar flags --jit/-j, --ast-walker (deprecado) y --target <valor>
     // al resolver el archivo. `--ast-walker` se acepta silenciosamente por
     // compatibilidad hacia atras (se elimino en Fase 7).
     let mut cli_args: Vec<String> = Vec::new();
     let mut skip_next = false;
-    for a in args.iter().take_while(|a| *a != "--") {
+    for a in cleaned.iter().take_while(|a| *a != "--") {
         if skip_next {
             skip_next = false;
             continue;
@@ -56,12 +70,12 @@ pub fn execute(args: &[String]) -> i32 {
     // Ver examples/patrones.md §11.
     let extra_paths = collect_extra_paths(&entry, config.as_ref(), args);
     if !extra_paths.is_empty() {
-        cls_jit::set_extra_module_paths(extra_paths);
+        cls_jit::set_extra_module_paths(extra_paths.clone());
     }
 
     // `--target <tripla>` -> simula el entorno para la directiva `when`
     let target_opt: Option<String> = {
-        let a: Vec<&String> = args.iter().take_while(|a| *a != "--").collect();
+        let a: Vec<&String> = cleaned.iter().take_while(|a| *a != "--").collect();
         let mut t: Option<String> = None;
         let mut i = 0;
         while i < a.len() {
@@ -80,7 +94,53 @@ pub fn execute(args: &[String]) -> i32 {
         t
     };
 
-    crate::jit::run_jit(&entry, &app_args, target_opt.as_deref())
+    match backend {
+        Backend::Wasm => crate::jit::run_jit(&entry, &app_args, target_opt.as_deref()),
+        Backend::Aot => crate::aot::run(&entry, &app_args, target_opt.as_deref(), extra_paths),
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Backend {
+    Wasm,
+    Aot,
+}
+
+/// Extrae `--backend` (antes de `--`) y devuelve el resto de args.
+pub(crate) fn parse_backend(args: &[String]) -> Result<(Backend, Vec<String>), String> {
+    let mut backend = Backend::Wasm;
+    let mut cleaned = Vec::with_capacity(args.len());
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--" {
+            cleaned.extend_from_slice(&args[i..]);
+            break;
+        }
+        if args[i] == "--backend" {
+            let value = args.get(i + 1).ok_or("--backend requiere `wasm` o `aot`")?;
+            backend = backend_from(value)?;
+            i += 2;
+            continue;
+        }
+        if let Some(value) = args[i].strip_prefix("--backend=") {
+            backend = backend_from(value)?;
+            i += 1;
+            continue;
+        }
+        cleaned.push(args[i].clone());
+        i += 1;
+    }
+    Ok((backend, cleaned))
+}
+
+fn backend_from(value: &str) -> Result<Backend, String> {
+    match value {
+        "wasm" | "wasm-portable" | "jit" => Ok(Backend::Wasm),
+        "aot" | "native" => Ok(Backend::Aot),
+        other => Err(format!(
+            "backend desconocido '{other}': usá `wasm` (default) o `aot`"
+        )),
+    }
 }
 
 fn print_help() {
@@ -89,6 +149,7 @@ fn print_help() {
     println!("Uso: clx run [archivo] [--] [args...]");
     println!();
     println!("Opciones:");
+    println!("  --backend wasm|aot      Motor de ejecución (default: wasm/JIT)");
     println!("  --jit, -j               (obsoleto) El JIT ya es el intérprete por defecto");
     println!("  --target <tripla>, -t   Simular el entorno para la directiva 'when'");
     println!("  --add-path-module <dir> Ruta adicional de búsqueda de módulos (repetible)");
@@ -101,9 +162,49 @@ fn print_help() {
     println!("en dev-2 (Fase 7).");
 }
 
+#[cfg(test)]
+mod backend_tests {
+    use super::*;
+
+    fn strings(values: &[&str]) -> Vec<String> {
+        values.iter().map(|value| (*value).to_owned()).collect()
+    }
+
+    #[test]
+    fn backend_defaults_to_wasm_and_preserves_app_args() {
+        let args = strings(&["main.clsx", "--", "--backend", "aot"]);
+        let (backend, cleaned) = parse_backend(&args).expect("backend");
+        assert_eq!(backend, Backend::Wasm);
+        assert_eq!(cleaned, args);
+    }
+
+    #[test]
+    fn parses_aot_before_the_separator() {
+        let args = strings(&["--backend", "aot", "main.clsx", "--", "x"]);
+        let (backend, cleaned) = parse_backend(&args).expect("backend");
+        assert_eq!(backend, Backend::Aot);
+        assert_eq!(cleaned, strings(&["main.clsx", "--", "x"]));
+
+        let args = strings(&["main.clsx", "--backend=wasm"]);
+        let (backend, cleaned) = parse_backend(&args).expect("backend");
+        assert_eq!(backend, Backend::Wasm);
+        assert_eq!(cleaned, strings(&["main.clsx"]));
+    }
+
+    #[test]
+    fn rejects_unknown_backend() {
+        let args = strings(&["--backend", "llvm", "main.clsx"]);
+        let error = parse_backend(&args).expect_err("debe fallar");
+        assert!(error.contains("backend desconocido"));
+    }
+}
+
 fn resolve_entry(args: &[String], config: Option<&ModuleManifest>) -> String {
     // Solo considerar args antes de -- (después son app_args)
-    let entry_arg = args.iter().take_while(|a| *a != "--").find(|a| !a.starts_with("-"));
+    let entry_arg = args
+        .iter()
+        .take_while(|a| *a != "--")
+        .find(|a| !a.starts_with("-"));
     if let Some(e) = entry_arg {
         return e.to_string();
     }

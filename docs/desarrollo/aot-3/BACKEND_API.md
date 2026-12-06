@@ -144,6 +144,10 @@ pub struct AotOptions {
     pub linker: Option<String>,
     pub linker_script: Option<String>,
     pub sysroot: Option<String>,
+    /// Runtime nativo (`cls_aot_runtime.lib`/`libcls_aot_runtime.a`). Si es
+    /// `None`, se busca `CLS_AOT_RUNTIME_LIB`, junto al ejecutable y en
+    /// `target/{debug,release}` (F3).
+    pub runtime_lib: Option<String>,
 }
 
 pub enum OptLevel { None, Less, Default, Aggressive, Size, SizeMin }
@@ -197,9 +201,12 @@ Decisiones:
 - **`Send + Sync`:** `clxb` y tests paralelos.
 - **`validate` separado:** `clx check --backend=aot` no paga codegen LLVM.
 - **Sin tipo asociado de salida:** se usa `enum ArtifactPayload`; evita genéricos en el nodo.
-- **F2 implementado:** `AotStackCompile::compile` usa `cls-cir` (AST tipado →
-  CIR verificado) y, con la feature `inkwell`, emite objeto/IR/bitcode/assembly.
-  `OutputKind::Executable` sigue devolviendo `Unsupported` hasta F3 (linkeo).
+- **F2/F3 implementado:** `AotStackCompile::compile` usa `cls-cir` (AST tipado
+  -> CIR verificado) y, con la feature `inkwell`, emite objeto/IR/bitcode/
+  assembly. `OutputKind::Executable` enlaza el objeto con `cls-aot-runtime`
+  usando `clang` y devuelve los bytes del binario en `NativeArtifact::executable`.
+  El `main` CLS se emite como `cls_entry` en ese modo (el `main` C lo define la
+  CRT).
 
 ```rust
 pub struct BackendCapabilities {
@@ -246,6 +253,8 @@ pub struct NativeArtifact {
     pub bitcode: Option<Vec<u8>>,
     /// Ensamblador nativo si `OutputKind::Assembly` (F2).
     pub assembly: Option<String>,
+    /// Ejecutable enlazado si `OutputKind::Executable` (F3).
+    pub executable: Option<Vec<u8>>,
     pub symbols: Vec<NativeSymbol>,
     pub has_debug_info: bool,
 }

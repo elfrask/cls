@@ -1523,6 +1523,11 @@ impl<'a> FuncLower<'a> {
         rhs: Value,
         span: Span,
     ) -> Result<Value, LowerError> {
+        let result_local = self.new_local(None, Ty::Int, false);
+        let packed_span = ((span.start_line as i64) << 32) | (span.start_col as i64);
+        let span_value = self.const_value(ConstValue::Int(packed_span), span);
+
+        // 1) Divisor cero: trap.
         let zero = self.const_value(ConstValue::Int(0), span);
         let is_zero = Value {
             id: self.emit_value(
@@ -1537,20 +1542,18 @@ impl<'a> FuncLower<'a> {
             ),
             ty: Ty::Bool,
         };
-        let trap_bb = self.new_block("div.zero");
-        let ok_bb = self.new_block("div.ok");
+        let trap_zero_bb = self.new_block("div.zero");
+        let overflow_check_bb = self.new_block("div.overflow_check");
         self.set_terminator(
             TermKind::Branch {
                 cond: is_zero.id,
-                then_block: trap_bb,
-                else_block: ok_bb,
+                then_block: trap_zero_bb,
+                else_block: overflow_check_bb,
             },
             span,
         );
 
-        self.switch_to(trap_bb);
-        let packed_span = ((span.start_line as i64) << 32) | (span.start_col as i64);
-        let span_value = self.const_value(ConstValue::Int(packed_span), span);
+        self.switch_to(trap_zero_bb);
         self.runtime_call(
             "cls_rt_panic_div_zero",
             vec![Ty::Int],
@@ -1560,8 +1563,79 @@ impl<'a> FuncLower<'a> {
         )?;
         self.set_terminator(TermKind::Unreachable, span);
 
-        self.switch_to(ok_bb);
-        let id = self.emit_value(
+        // 2) INT64_MIN / -1: WASM trap en `/`, 0 en `%`; LLVM sdiv/srem es UB.
+        self.switch_to(overflow_check_bb);
+        let min = self.const_value(ConstValue::Int(i64::MIN), span);
+        let neg_one = self.const_value(ConstValue::Int(-1), span);
+        let is_min = Value {
+            id: self.emit_value(
+                InstKind::Cmp {
+                    op: CmpOp::Eq,
+                    ty: Ty::Int,
+                    lhs: lhs.id,
+                    rhs: min.id,
+                },
+                Ty::Bool,
+                span,
+            ),
+            ty: Ty::Bool,
+        };
+        let is_neg_one = Value {
+            id: self.emit_value(
+                InstKind::Cmp {
+                    op: CmpOp::Eq,
+                    ty: Ty::Int,
+                    lhs: rhs.id,
+                    rhs: neg_one.id,
+                },
+                Ty::Bool,
+                span,
+            ),
+            ty: Ty::Bool,
+        };
+        let is_overflow = Value {
+            id: self.emit_value(
+                InstKind::Bin {
+                    op: BinOp::And,
+                    ty: Ty::Bool,
+                    lhs: is_min.id,
+                    rhs: is_neg_one.id,
+                },
+                Ty::Bool,
+                span,
+            ),
+            ty: Ty::Bool,
+        };
+        let overflow_bb = self.new_block("div.overflow");
+        let compute_bb = self.new_block("div.ok");
+        let done_bb = self.new_block("div.end");
+        self.set_terminator(
+            TermKind::Branch {
+                cond: is_overflow.id,
+                then_block: overflow_bb,
+                else_block: compute_bb,
+            },
+            span,
+        );
+
+        self.switch_to(overflow_bb);
+        if op == BinOp::Div {
+            self.runtime_call(
+                "cls_rt_panic_div_overflow",
+                vec![Ty::Int],
+                Ty::Void,
+                vec![span_value.id],
+                span,
+            )?;
+            self.set_terminator(TermKind::Unreachable, span);
+        } else {
+            let zero = self.const_value(ConstValue::Int(0), span);
+            self.emit_set(result_local, zero.id, span);
+            self.set_terminator(TermKind::Jump(done_bb), span);
+        }
+
+        self.switch_to(compute_bb);
+        let computed = self.emit_value(
             InstKind::Bin {
                 op,
                 ty: Ty::Int,
@@ -1571,7 +1645,11 @@ impl<'a> FuncLower<'a> {
             Ty::Int,
             span,
         );
-        Ok(Value { id, ty: Ty::Int })
+        self.emit_set(result_local, computed, span);
+        self.set_terminator(TermKind::Jump(done_bb), span);
+
+        self.switch_to(done_bb);
+        Ok(self.emit_get(result_local, Ty::Int, span))
     }
 
     fn lower_unary(&mut self, unary: &UnaryExpr) -> Result<Value, LowerError> {
@@ -2535,6 +2613,24 @@ mod tests {
                     }
                 )
             }));
+    }
+
+    #[test]
+    fn guards_int_min_division_overflow() {
+        let module = lower_without_main(
+            "function div(a: int, b: int) -> int { return a / b; }
+             function rem(a: int, b: int) -> int { return a % b; }",
+        )
+        .expect("lowering");
+        assert!(module
+            .externs
+            .iter()
+            .any(|external| external.name == "cls_rt_panic_div_overflow"));
+        assert!(module
+            .externs
+            .iter()
+            .any(|external| external.name == "cls_rt_panic_div_zero"));
+        crate::ir::validate(&module).expect("CIR válido");
     }
 
     #[test]

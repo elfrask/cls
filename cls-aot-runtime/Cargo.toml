@@ -1,0 +1,13 @@
+[package]
+name = "cls-aot-runtime"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+description = "CLS - runtime nativo (ABI cls_rt_*) para el backend AOT"
+
+[lib]
+crate-type = ["rlib", "staticlib"]
+
+[dependencies]
+# Misma implementación de pow que `cls-internals` (paridad con WASM).
+libm = "0.2"

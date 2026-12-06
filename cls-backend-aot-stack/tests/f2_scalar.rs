@@ -7,6 +7,10 @@
 
 #![cfg(feature = "inkwell")]
 
+mod support;
+
+use support::programs::PROGRAMS;
+
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -20,291 +24,6 @@ use cls_core::frontend::ast::{Module, Target};
 use cls_core::frontend::builtins::inject_builtins;
 use cls_core::frontend::{Lexer, Parser};
 use cls_core::middleware::TypeChecker;
-
-const PROGRAMS: &[(&str, &str)] = &[
-    (
-        "return_42",
-        "function main(args: String[]) -> int { return 42; };",
-    ),
-    (
-        "arithmetic",
-        "function main(args: String[]) -> int {
-            var a = 2; var b = 3; var c = 4;
-            return a + b * c - 8;
-        };",
-    ),
-    (
-        "division_remainder",
-        "function main(args: String[]) -> int {
-            var a = 100; var b = 7;
-            return a / b + a % b;
-        };",
-    ),
-    (
-        "parentheses",
-        "function main(args: String[]) -> int { return ((2 + 3) * (4 - 1)) / 3; };",
-    ),
-    (
-        "unary_neg",
-        "function main(args: String[]) -> int { var x = 5; return -x + 8; };",
-    ),
-    (
-        "bitwise",
-        "function main(args: String[]) -> int {
-            var x = 10;
-            return (x & 6) | (x ^ 3) + (~1 & 7);
-        };",
-    ),
-    (
-        "shifts",
-        "function main(args: String[]) -> int { var x = 3; return (x << 4) + (x >> 1); };",
-    ),
-    (
-        "float_arithmetic",
-        "function main(args: String[]) -> int {
-            var x = 1.5; var y = 2.0;
-            var r = x * y + 0.5;
-            return int(r);
-        };",
-    ),
-    (
-        "float_mod",
-        "function main(args: String[]) -> int {
-            var r = 5.5 % 2.0;
-            return int(r * 10.0);
-        };",
-    ),
-    (
-        "int_pow",
-        "function main(args: String[]) -> int { return 2 ** 10; };",
-    ),
-    (
-        "promotion",
-        "function main(args: String[]) -> int {
-            var a = 2; var b = 1.25;
-            return int(a + b);
-        };",
-    ),
-    (
-        "int_comparisons",
-        "function main(args: String[]) -> int {
-            var a = 3; var b = 5;
-            if (a < b && b >= a && a != b) { return 1; }
-            return 0;
-        };",
-    ),
-    (
-        "float_comparisons",
-        "function main(args: String[]) -> int {
-            var a = 1.5; var b = 2.5;
-            if (a < b) { return 1; }
-            return 0;
-        };",
-    ),
-    (
-        "bool_logic",
-        "function main(args: String[]) -> int {
-            var t = true; var f = false;
-            if ((t && !f) || f) { return 1; }
-            return 0;
-        };",
-    ),
-    (
-        "short_circuit_calls",
-        "function side(x: int) -> bool { return x > 0; }
-         function main(args: String[]) -> int {
-            if (side(1) && side(-1) || side(2)) { return 1; }
-            return 0;
-        };",
-    ),
-    (
-        "if_else",
-        "function main(args: String[]) -> int {
-            var x = 7;
-            if (x > 10) { return 1; } else { return 2; }
-        };",
-    ),
-    (
-        "elif_chain",
-        "function classify(x: int) -> int {
-            if (x < 0) { return -1; }
-            elif (x == 0) { return 0; }
-            elif (x < 10) { return 1; }
-            else { return 2; }
-        }
-        function main(args: String[]) -> int { return classify(7); };",
-    ),
-    (
-        "while_loop",
-        "function main(args: String[]) -> int {
-            var i = 0; var sum = 0;
-            while (i < 10) { sum += i; i++; }
-            return sum;
-        };",
-    ),
-    (
-        "for_loop",
-        "function main(args: String[]) -> int {
-            var sum = 0;
-            for (var i = 0; i < 10; i++) { sum += i; }
-            return sum;
-        };",
-    ),
-    (
-        "loop_break",
-        "function main(args: String[]) -> int {
-            var i = 0;
-            loop { if (i >= 5) { break; } i++; }
-            return i;
-        };",
-    ),
-    (
-        "for_continue",
-        "function main(args: String[]) -> int {
-            var sum = 0;
-            for (var i = 0; i < 10; i++) {
-                if (i % 2 == 0) { continue; }
-                sum += i;
-            }
-            return sum;
-        };",
-    ),
-    (
-        "switch_cases",
-        "function main(args: String[]) -> int {
-            var x = 2;
-            switch (x) {
-                case (1) { return 10; }
-                case (2) { return 20; }
-                case default { return 30; }
-            }
-        };",
-    ),
-    (
-        "switch_default",
-        "function main(args: String[]) -> int {
-            var x = 9;
-            switch (x) {
-                case (1) { return 10; }
-                case default { return 30; }
-            }
-        };",
-    ),
-    (
-        "direct_calls",
-        "function add(a: int, b: int) -> int { return a + b; }
-         function mul(a: int, b: int) -> int { return a * b; }
-         function main(args: String[]) -> int { return mul(add(2, 3), 4); };",
-    ),
-    (
-        "recursion_factorial",
-        "function fact(n: int) -> int {
-            if (n <= 1) { return 1; }
-            return n * fact(n - 1);
-        }
-        function main(args: String[]) -> int { return fact(5); };",
-    ),
-    (
-        "recursion_fib",
-        "function fib(n: int) -> int {
-            if (n < 2) { return n; }
-            return fib(n - 1) + fib(n - 2);
-        }
-        function main(args: String[]) -> int { return fib(10); };",
-    ),
-    (
-        "top_level_const",
-        "const FACTOR = 7;
-         function main(args: String[]) -> int { return FACTOR * 6; };",
-    ),
-    (
-        "local_const",
-        "function main(args: String[]) -> int {
-            const STEP = 3;
-            var x = 0;
-            for (var i = 0; i < 4; i++) { x += STEP; }
-            return x;
-        };",
-    ),
-    (
-        "ternary",
-        "function main(args: String[]) -> int {
-            var x = 7;
-            return x > 5 ? 100 : 200;
-        };",
-    ),
-    (
-        "if_expression",
-        "function choose(n: int) -> int {
-            var a = if (n > 0) { * <- 1 } else { * <- -1 };
-            return a;
-        }
-        function main(args: String[]) -> int { return choose(5); };",
-    ),
-    (
-        "with_statement",
-        "function base() -> int { return 9; }
-         function main(args: String[]) -> int {
-            with tmp in (base()) { return tmp + 1; }
-         };",
-    ),
-    (
-        "when_branch",
-        "function main(args: String[]) -> int {
-            var x = 0;
-            when (os: windows) { x = 1; }
-            when (os: linux) { x = 2; }
-            return x;
-        };",
-    ),
-    (
-        "print_scalars",
-        "function main(args: String[]) -> int {
-            print(1, 2.5, true);
-            print();
-            return 0;
-        };",
-    ),
-    (
-        "compound_assignment",
-        "function main(args: String[]) -> int {
-            var x = 10;
-            x += 5; x -= 3; x *= 2; x /= 4; x %= 5;
-            return x;
-        };",
-    ),
-    (
-        "inc_dec",
-        "function main(args: String[]) -> int {
-            var x = 5;
-            var a = x++;
-            var b = ++x;
-            var c = x--;
-            var d = --x;
-            return a + b + c + d + x;
-        };",
-    ),
-    (
-        "int_as_condition",
-        "function main(args: String[]) -> int {
-            var x = 3;
-            if (x) { return 1; }
-            return 0;
-        };",
-    ),
-    (
-        "gcd",
-        "function gcd(a: int, b: int) -> int {
-            while (b != 0) {
-                var t = b;
-                b = a % b;
-                a = t;
-            }
-            return a;
-        }
-        function main(args: String[]) -> int { return gcd(48, 18); };",
-    ),
-];
 
 fn typecheck(
     source: &str,
@@ -403,7 +122,9 @@ fn thirty_scalar_programs_emit_valid_deterministic_objects() {
         PROGRAMS.len()
     );
 
-    for (name, source) in PROGRAMS {
+    for program in PROGRAMS {
+        let name = program.name;
+        let source = program.source;
         let artifact = compile(source, OutputKind::Object, true);
         let native = native_artifact(&artifact);
 
@@ -527,33 +248,6 @@ fn emits_native_assembly() {
         "ensamblador sin main:\n{assembly}"
     );
     assert!(!native.object.is_empty());
-}
-
-#[test]
-fn executable_output_is_explicitly_deferred_to_f3() {
-    let source = "function main(args: String[]) -> int { return 0; };";
-    let (module, types) = typecheck(source);
-    let target = Target::host();
-    let codegen = CodegenTarget::native(host_triple());
-    let mut options = BackendOptions::aot();
-    options.common.output = OutputKind::Executable;
-
-    let request = BackendRequest {
-        ast: &module,
-        types: &types,
-        target: &target,
-        codegen: &codegen,
-        options: &options,
-        host_intrinsics: &[],
-        source_hash: 0,
-        module_name: "f2",
-        base_dir: Path::new("."),
-    };
-
-    let error = AotStackCompile::for_host()
-        .compile(&request)
-        .expect_err("Executable debe fallar en F2");
-    assert!(error.message.contains("F3"));
 }
 
 #[test]

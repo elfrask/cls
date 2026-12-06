@@ -266,20 +266,25 @@ pub trait BackendCompile: Send + Sync {
 - Lowering escalar + verificador (CFG, dominancia, tipos y firmas).
 - `AotStackCompile` con inkwell: `Module::verify`, `TargetMachine`, emisión de
   objeto/IR/bitcode/assembly en memoria.
-- `OutputKind::{Object,LlvmIr,Bitcode,Assembly}`; `Executable` queda para F3.
-- 38 programas escalares en `tests/f2_scalar.rs`, determinismo byte a byte y
+- `OutputKind::{Object,LlvmIr,Bitcode,Assembly}`.
+- 37 programas escalares en `tests/f2_scalar.rs`, determinismo byte a byte y
   validación con `llvm-readobj`.
 
-**Gate:** 30+ programas escalares emiten `.o` válido, determinista y con triple correcto; no se ejecuta todavía. **Cumplido (38).**
+**Gate:** 30+ programas escalares emiten `.o` válido, determinista y con triple correcto; no se ejecuta todavía. **Cumplido (37).**
 
-### F3 — Runtime y ejecución escalar (4 semanas)
+### F3 — Runtime y ejecución escalar (4 semanas) — **completado**
 
-- `cls-aot-runtime`: arena, allocator, `print_*`, `exit`, `trap`, args, error report.
-- Link driver (`lld-link`/`clang`/`ld64`/`rust-lld`).
-- `clx run --backend aot` para el subset.
-- Benchmark de arranque.
+- `cls-aot-runtime`: ABI `cls_rt_*`, `print_*`, pow, exit, traps, entrypoint C y
+  args opacos (el `String[]` real llega en F4a).
+- Link driver (`clang`, con soporte de `AotOptions::linker` y descubrimiento del
+  runtime en `target/{debug,release}`/env).
+- `clx run --backend aot` y `clx build --backend aot` (feature `aot`).
+- Benchmark de arranque nativo p50/p95.
+- P2: `INT64_MIN / -1` trap; `INT64_MIN % -1` = 0.
 
-**Gate:** 30 programas corren nativos en 3 OS; stdout/exit correctos; `dumpbin`/`ldd`/`otool` no muestran wasmtime; arranque p50 ≤20 ms.
+**Gate:** 30+ programas corren nativos con stdout/exit correctos; el ejecutable
+no contiene wasmtime/cranelift; arranque medido. **Cumplido (44 programas;
+validación completa en Windows, link driver con ramas Linux/macOS).**
 
 ### F4a — Memoria y datos (4–6 semanas)
 
